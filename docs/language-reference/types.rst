@@ -1,0 +1,56 @@
+Types
+=====
+
+KukuLang is strongly typed. Every variable must be explicitly annotated with a type using the ``as`` keyword. The compiler will reject any program where types are missing or mismatched.
+
+Built-in Types
+--------------
+
+.. list-table::
+   :widths: 20 40 40
+   :header-rows: 1
+
+   * - Type
+     - Description
+     - Example
+   * - ``int``
+     - A whole number
+     - ``set score to 100 as int``
+   * - ``text``
+     - A sequence of characters
+     - ``set name to "Alice" as text``
+   * - ``bool``
+     - A true or false value
+     - ``set is_done to false as bool``
+   * - ``char``
+     - A single character
+     - ``set initial to 'A' as char``
+   * - ``float``
+     - A decimal number
+     - ``set pi to 3.14 as float``
+
+Struct Types
+------------
+
+Structs are user-defined types. Once defined, the struct name becomes a valid type::
+
+    define Human with name(text), age(int)
+
+    set user to new Human as Human
+
+Fields within a struct are always accessed using possessive ``'s`` syntax::
+
+    set user's age to 25 as int
+
+Type Mismatches
+---------------
+
+Assigning a value of the wrong type is a compile-time error::
+
+    set score to "hello" as int   -- ERROR: expected int, got text
+    set name to 42 as text        -- ERROR: expected text, got int
+
+No Implicit Conversions
+-----------------------
+
+KukuLang never converts types automatically. If you need to change a type, you must do so explicitly (see the standard library for conversion utilities).

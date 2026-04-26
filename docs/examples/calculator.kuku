@@ -1,0 +1,24 @@
+-- Simple calculator using tasks
+
+define Task add with a(int), b(int) returning int
+    give_back a plus b
+end
+
+define Task subtract with a(int), b(int) returning int
+    give_back a minus b
+end
+
+define Task multiply with a(int), b(int) returning int
+    give_back a times b
+end
+
+set x to 10 as int
+set y to 3 as int
+
+set sum to run add with x, y as int
+set difference to run subtract with x, y as int
+set product to run multiply with x, y as int
+
+print with sum
+print with difference
+print with product

@@ -1,0 +1,2 @@
+set message to "Hello, World!" as text
+print with message
