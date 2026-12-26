@@ -1,4 +1,5 @@
 #include "parser.h"
+#include "sema.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -253,11 +254,13 @@ int main(int argc, char **argv) {
 	if (dump_ast)
 		print_ast(ast, 0);
 
-	/* TODO: semantic analysis (sema.c) goes here */
 	/* TODO: LLVM IR generation (codegen.c) goes here, writing to output */
 
 	int status = 0;
-	if (!dump_ast || output) {
+	fflush(stdout);
+	if (sema_check(ast)) {
+		status = 1;
+	} else if (!dump_ast || output) {
 		fflush(stdout);
 		fprintf(stderr, "kukuc: code generation not implemented yet, "
 		                "no output written\n");

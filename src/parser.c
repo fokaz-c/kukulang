@@ -354,7 +354,7 @@ static AstNode *parse_var_decl(Parser *p) {
 		expect(p, TOK_TO);
 		node->field.value = parse_expr(p);
 		expect(p, TOK_AS);
-		parse_type(p); /* consume annotation */
+		node->field.annotation = parse_type(p);
 		return node;
 	}
 
