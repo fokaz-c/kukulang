@@ -125,27 +125,37 @@ static void make_unknown(Token *t, char c, uint64_t line) {
 	make_token(t, TOK_UNKNOWN, buf, line);
 }
 
+/* skip whitespace and comments; a line ends at LF, CRLF or a lone CR */
+static void skip_blank(Lexer *l) {
+	for (;;) {
+		char c = l->source[l->pos];
+		if (c == ' ' || c == '\t') {
+			l->pos++;
+		} else if (c == '\n' ||
+		           (c == '\r' && l->source[l->pos + 1] != '\n')) {
+			l->line++;
+			l->pos++;
+		} else if (c == '\r') {
+			l->pos++; /* the LF of a CRLF counts the line */
+		} else if (c == '-' && l->source[l->pos + 1] == '-') {
+			while (l->source[l->pos] != '\n' &&
+			       l->source[l->pos] != '\r' &&
+			       l->source[l->pos] != '\0')
+				l->pos++;
+		} else {
+			return;
+		}
+	}
+}
+
 Token lexer_next(Lexer *l) {
 	Token t;
 
-	/* skip whitespace */
-	while (l->source[l->pos] == ' ' || l->source[l->pos] == '\t' ||
-	       l->source[l->pos] == '\r' || l->source[l->pos] == '\n') {
-		if (l->source[l->pos] == '\n')
-			l->line++;
-		l->pos++;
-	}
+	skip_blank(l);
 
 	if (l->source[l->pos] == '\0') {
 		make_token(&t, TOK_EOF, NULL, l->line);
 		return t;
-	}
-
-	/* skip comments */
-	if (l->source[l->pos] == '-' && l->source[l->pos + 1] == '-') {
-		while (l->source[l->pos] != '\n' && l->source[l->pos] != '\0')
-			l->pos++;
-		return lexer_next(l);
 	}
 
 	switch (l->source[l->pos]) {

@@ -447,6 +447,23 @@ static void test_error_messages(void) {
 	expect_error("modulo", "line 1: expected a statement, got 'modulo'");
 }
 
+static void test_integer_limits(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "print with 9223372036854775807\n"
+	                          "print with -9223372036854775808\n");
+	AstNode *max  = prog->task_def.body[0]->print.expr;
+	AstNode *min  = prog->task_def.body[1]->print.expr;
+	CHECK(max->int_val == 9223372036854775807LL);
+	CHECK(min->type == NODE_INT_LIT);
+	CHECK(min->int_val == -9223372036854775807LL - 1);
+	ast_free(prog);
+	parser_free(&p);
+
+	CHECK(parse_status("print with 9223372036854775808\n") == 1);
+	CHECK(parse_status("print with -9223372036854775809\n") == 1);
+	CHECK(parse_status("print with 99999999999999999999\n") == 1);
+}
+
 int main(void) {
 	test_bare_give_back();
 	test_parentheses();
@@ -462,6 +479,7 @@ int main(void) {
 	test_precedence();
 	test_unary_not();
 	test_struct_def();
+	test_integer_limits();
 	test_associativity_and_levels();
 	test_new_struct();
 	test_bad_names_and_literals();
