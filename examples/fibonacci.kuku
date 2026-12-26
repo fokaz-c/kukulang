@@ -1,0 +1,13 @@
+-- Loops and variables: the first ten Fibonacci numbers
+
+set a to 0 as int
+set b to 1 as int
+set count to 0 as int
+
+as_long_as count is_less_than 10 repeat
+    print with a
+    set next to a plus b as int
+    set a to b as int
+    set b to next as int
+    set count to count plus 1 as int
+end

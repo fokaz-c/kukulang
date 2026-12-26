@@ -1,0 +1,27 @@
+-- There is no modulo operator, so build one from division
+
+define Task remainder with a(int), b(int) returning int
+    give_back a minus a divided_by b times b
+end
+
+set i to 1 as int
+as_long_as i is_less_than 16 repeat
+    set three to run remainder with i, 3 as int
+    set five to run remainder with i, 5 as int
+
+    if three is 0 and five is 0 then
+        print with "FizzBuzz"
+    otherwise
+        if three is 0 then
+            print with "Fizz"
+        otherwise
+            if five is 0 then
+                print with "Buzz"
+            otherwise
+                print with i
+            end
+        end
+    end
+
+    set i to i plus 1 as int
+end

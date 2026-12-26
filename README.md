@@ -28,8 +28,8 @@ cmake --workflow --preset release   # output in build/release
 ## Usage
 
 ```bash
-./kukuc hello.kuku -o hello.ll
-clang hello.ll runtime/runtime.c -o hello
+./build/release/kukuc examples/hello-world.kuku -o hello.c
+clang hello.c runtime/runtime.c -Iruntime -o hello
 ./hello
 ```
 

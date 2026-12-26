@@ -14,7 +14,7 @@ set(SOURCES
     src/lexer.c
     src/parser.c
     src/sema.c
-    src/codegen.c
+    src/codegen_c.c
     src/util.c
 )
 
@@ -22,7 +22,7 @@ set(SOURCES
 add_executable(kukuc ${SOURCES})
 target_include_directories(kukuc PRIVATE src)
 
-# Runtime library (compiled separately, linked by clang after codegen)
+# Runtime library (compiled separately, linked with the generated C)
 add_library(kukuruntime STATIC runtime/runtime.c)
 
 # Debug build
@@ -43,6 +43,22 @@ add_executable(test_runtime tests/test_runtime.c)
 target_include_directories(test_runtime PRIVATE runtime tests)
 target_link_libraries(test_runtime PRIVATE kukuruntime)
 add_test(NAME runtime COMMAND test_runtime)
+
+# End to end: .kuku -> C -> executable, then compare output
+foreach(p calculator hello-world structs factorial fibonacci fizzbuzz primes
+          temperature greeting semantics input divzero
+         )
+    set(src ${CMAKE_SOURCE_DIR}/examples/${p}.kuku)
+    if(NOT EXISTS ${src})
+        set(src ${CMAKE_SOURCE_DIR}/tests/programs/${p}.kuku)
+    endif()
+    add_test(NAME program_${p} COMMAND ${CMAKE_COMMAND}
+        -DKUKUC=$<TARGET_FILE:kukuc> -DCC=${CMAKE_C_COMPILER} -DSRC=${src}
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/programs/${p}.out
+        -DRUNTIME=${CMAKE_SOURCE_DIR}/runtime
+        -DWORK=${CMAKE_BINARY_DIR}/programs/${p}
+        -P ${CMAKE_SOURCE_DIR}/tests/run_program.cmake)
+endforeach()
 
 # Install
 install(TARGETS kukuc DESTINATION bin)

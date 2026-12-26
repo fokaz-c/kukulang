@@ -1,0 +1,55 @@
+-- evaluation order, short circuit, wrapping and C-hostile names
+define Task say with n(int) returning int
+    print with n
+    give_back n
+end
+
+define Task pair with a(int), b(int) returning nothing
+    print with a times 10 plus b
+    give_back
+end
+
+define Task yes returning bool
+    print with "called"
+    give_back true
+end
+
+define Task fact with n(int) returning int
+    if n is_less_than 2 then
+        give_back 1
+    otherwise
+        give_back n times run fact with n minus 1
+    end
+end
+
+set while to run say with 1 plus run say with 2 as int
+print with while
+run pair with 3, run say with 4
+
+set b to false and run yes as bool
+print with b
+set b to true or run yes as bool
+print with b
+set b to true and run yes as bool
+print with not b
+
+set main to 9223372036854775807 plus 1 as int
+print with main
+print with 10 minus 2 minus 3
+print with 7 divided_by 2
+print with 7.0 divided_by 2.0
+print with run fact with 5
+
+set i to 0 as int
+as_long_as i is_less_than 3 repeat
+    set square to i times i as int
+    print with square
+    set i to i plus 1 as int
+end
+
+set union to "a\b??=c%d" as text
+print with union
+print with union is "a\b??=c%d"
+print with union is_not "x"
+set c to 'z' as char
+print with c

@@ -1,3 +1,4 @@
+#include "codegen.h"
 #include "parser.h"
 #include "sema.h"
 #include <errno.h>
@@ -218,8 +219,24 @@ static char *read_file(const char *path) {
 }
 
 static int usage(void) {
-	fprintf(stderr, "usage: kukuc <input.kuku> [-o <out.ll>] [--ast]\n");
+	fprintf(stderr, "usage: kukuc <input.kuku> [-o <out.c>] [--ast]\n");
 	return 2;
+}
+
+/* write the generated C to path, or to stdout if path is NULL */
+static int write_c(const AstNode *ast, const char *path) {
+	FILE *out = path ? fopen(path, "w") : stdout;
+	if (!out) {
+		fprintf(stderr, "kukuc: cannot write '%s': %s\n", path,
+		        strerror(errno));
+		return 1;
+	}
+	int failed = codegen_c(ast, out);
+	if (path ? fclose(out) : fflush(out))
+		failed = 1;
+	if (failed)
+		fprintf(stderr, "kukuc: error while writing output\n");
+	return failed ? 1 : 0;
 }
 
 int main(int argc, char **argv) {
@@ -242,6 +259,10 @@ int main(int argc, char **argv) {
 	}
 	if (!input)
 		return usage();
+	if (output && strcmp(input, output) == 0) {
+		fprintf(stderr, "kukuc: output would overwrite the input\n");
+		return 2;
+	}
 
 	char *src = read_file(input);
 	if (!src)
@@ -254,18 +275,12 @@ int main(int argc, char **argv) {
 	if (dump_ast)
 		print_ast(ast, 0);
 
-	/* TODO: LLVM IR generation (codegen.c) goes here, writing to output */
-
 	int status = 0;
 	fflush(stdout);
-	if (sema_check(ast)) {
+	if (sema_check(ast))
 		status = 1;
-	} else if (!dump_ast || output) {
-		fflush(stdout);
-		fprintf(stderr, "kukuc: code generation not implemented yet, "
-		                "no output written\n");
-		status = 1;
-	}
+	else if (!dump_ast || output)
+		status = write_c(ast, output);
 
 	ast_free(ast);
 	parser_free(&p);
