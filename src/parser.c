@@ -10,6 +10,9 @@ static void       advance(Parser *p);
 static void       expect(Parser *p, Token_t type);
 static AstNode   *parse_statement(Parser *p);
 static AstNode   *parse_expr(Parser *p);
+static AstNode   *parse_binary(Parser *p, int min_prec);
+static AstNode   *parse_primary(Parser *p);
+static char      *expect_name(Parser *p);
 static AstNode   *parse_var_decl(Parser *p);
 static AstNode   *parse_print(Parser *p);
 static AstNode   *parse_input(Parser *p);
@@ -20,8 +23,6 @@ static AstNode   *parse_task_call(Parser *p);
 static AstNode   *parse_give_back(Parser *p);
 static KukuType_t parse_type(Parser *p);
 static AstNode  **parse_body(Parser *p, int *count);
-
-
 
 static const char *op_str(Token_t t) {
 	switch (t) {
@@ -63,8 +64,6 @@ void parser_free(Parser *p) {
 	token_free(&p->peek);
 }
 
-
-
 static void advance(Parser *p) {
 	token_free(&p->current);
 	p->current = p->peek;
@@ -80,7 +79,40 @@ static void expect(Parser *p, Token_t type) {
 	advance(p);
 }
 
+/* consume an identifier and return a copy of it; anything else is an error */
+static char *expect_name(Parser *p) {
+	if (p->current.type != TOK_IDENT) {
+		fprintf(stderr, "line %lu: expected a name\n", p->current.line);
+		exit(1);
+	}
+	char *name = strdup(p->current.val);
+	advance(p);
+	return name;
+}
 
+/* higher binds tighter; 0 means not a binary operator */
+static int precedence(Token_t t) {
+	switch (t) {
+	case TOK_OR:
+		return 1;
+	case TOK_AND:
+		return 2;
+	/* 3 is `not` */
+	case TOK_IS:
+	case TOK_IS_NOT:
+	case TOK_IS_GREATER_THAN:
+	case TOK_IS_LESS_THAN:
+		return 4;
+	case TOK_PLUS:
+	case TOK_MINUS:
+		return 5;
+	case TOK_TIMES:
+	case TOK_DIVIDED_BY:
+		return 6;
+	default:
+		return 0;
+	}
+}
 
 static AstNode *ast_new(NodeType_t type, int line) {
 	AstNode *n = calloc(1, sizeof(AstNode));
@@ -89,7 +121,90 @@ static AstNode *ast_new(NodeType_t type, int line) {
 	return n;
 }
 
+static void free_nodes(AstNode **nodes, int count) {
+	for (int i = 0; i < count; i++)
+		ast_free(nodes[i]);
+	free(nodes);
+}
 
+static void free_names(char **names, int count) {
+	for (int i = 0; i < count; i++)
+		free(names[i]);
+	free(names);
+}
+
+void ast_free(AstNode *n) {
+	if (!n)
+		return;
+
+	switch (n->type) {
+	case NODE_PROGRAM: /* children live in task_def.body */
+		free_nodes(n->task_def.body, n->task_def.body_count);
+		break;
+	case NODE_VAR_DECL:
+		free(n->var_decl.name);
+		free(n->var_decl.struct_name);
+		ast_free(n->var_decl.value);
+		break;
+	case NODE_PRINT:
+		ast_free(n->print.expr);
+		break;
+	case NODE_INPUT:
+		free(n->input.target);
+		break;
+	case NODE_IF:
+		ast_free(n->if_stmt.condition);
+		free_nodes(n->if_stmt.then_body, n->if_stmt.then_count);
+		free_nodes(n->if_stmt.else_body, n->if_stmt.else_count);
+		break;
+	case NODE_LOOP:
+		ast_free(n->loop.condition);
+		free_nodes(n->loop.body, n->loop.body_count);
+		break;
+	case NODE_STRUCT_DEF:
+		free(n->struct_def.name);
+		free_names(n->struct_def.field_names,
+		           n->struct_def.field_count);
+		free(n->struct_def.field_types);
+		break;
+	case NODE_TASK_DEF:
+		free(n->task_def.name);
+		free_names(n->task_def.param_names, n->task_def.param_count);
+		free(n->task_def.param_types);
+		free_nodes(n->task_def.body, n->task_def.body_count);
+		break;
+	case NODE_TASK_CALL:
+		free(n->task_call.name);
+		free_nodes(n->task_call.args, n->task_call.arg_count);
+		break;
+	case NODE_GIVE_BACK:
+		ast_free(n->give_back.expr);
+		break;
+	case NODE_FIELD_ACCESS:
+	case NODE_ASSIGN:
+		free(n->field.object);
+		free(n->field.field);
+		ast_free(n->field.value);
+		break;
+	case NODE_BIN_OP:
+	case NODE_UNARY_OP:
+		free(n->bin_op.op);
+		ast_free(n->bin_op.left);
+		ast_free(n->bin_op.right);
+		break;
+	case NODE_IDENT:
+	case NODE_TEXT_LIT:
+	case NODE_NEW:
+		free(n->str_val);
+		break;
+	case NODE_INT_LIT:
+	case NODE_FLOAT_LIT:
+	case NODE_CHAR_LIT:
+	case NODE_BOOL_LIT:
+		break;
+	}
+	free(n);
+}
 
 /*
  * parse_type — consume the current type keyword and return KukuType_t
@@ -120,12 +235,10 @@ static KukuType_t parse_type(Parser *p) {
 	return t;
 }
 
-
-
 /*
- * parse_expr — literal, ident, field access, task call, binary op
+ * parse_primary — literal, ident, field access, task call, new, not
  */
-static AstNode *parse_expr(Parser *p) {
+static AstNode *parse_primary(Parser *p) {
 	AstNode *left = NULL;
 	int      line = (int)p->current.line;
 
@@ -171,19 +284,23 @@ static AstNode *parse_expr(Parser *p) {
 		AstNode *node      = ast_new(NODE_UNARY_OP, line);
 		node->bin_op.op    = strdup("not");
 		node->bin_op.left  = NULL;
-		node->bin_op.right = parse_expr(p);
+		node->bin_op.right = parse_binary(p, 4);
 		return node;
+	}
+	case TOK_NEW: {
+		advance(p); /* consume new */
+		left          = ast_new(NODE_NEW, line);
+		left->str_val = expect_name(p);
+		break;
 	}
 	case TOK_IDENT: {
 		/* field access: ident 's field */
 		if (p->peek.type == TOK_APOSTROPHE_S) {
 			left               = ast_new(NODE_FIELD_ACCESS, line);
-			left->field.object = strdup(p->current.val);
-			advance(p); /* consume ident */
-			advance(p); /* consume 's   */
-			left->field.field = strdup(p->current.val);
+			left->field.object = expect_name(p);
+			advance(p); /* consume 's */
+			left->field.field = expect_name(p);
 			left->field.value = NULL;
-			advance(p); /* consume field name */
 		} else {
 			left          = ast_new(NODE_IDENT, line);
 			left->str_val = strdup(p->current.val);
@@ -197,33 +314,28 @@ static AstNode *parse_expr(Parser *p) {
 		exit(1);
 	}
 
-	/* binary operator */
-	switch (p->current.type) {
-	case TOK_PLUS:
-	case TOK_MINUS:
-	case TOK_TIMES:
-	case TOK_DIVIDED_BY:
-	case TOK_IS:
-	case TOK_IS_NOT:
-	case TOK_IS_GREATER_THAN:
-	case TOK_IS_LESS_THAN:
-	case TOK_AND:
-	case TOK_OR: {
-		AstNode *node     = ast_new(NODE_BIN_OP, line);
-		node->bin_op.op   = strdup(op_str(p->current.type));
-		node->bin_op.left = left;
-		advance(p);
-		node->bin_op.right = parse_expr(p);
-		return node;
-	}
-	default:
-		break;
-	}
-
 	return left;
 }
 
+/* parse_binary — left-associative operators of at least min_prec */
+static AstNode *parse_binary(Parser *p, int min_prec) {
+	AstNode *left = parse_primary(p);
+	int      prec;
 
+	while ((prec = precedence(p->current.type)) >= min_prec) {
+		AstNode *node     = ast_new(NODE_BIN_OP, left->line);
+		node->bin_op.op   = strdup(op_str(p->current.type));
+		node->bin_op.left = left;
+		advance(p);
+		node->bin_op.right = parse_binary(p, prec + 1);
+		left               = node;
+	}
+	return left;
+}
+
+static AstNode *parse_expr(Parser *p) {
+	return parse_binary(p, 1);
+}
 
 /*
  * parse_var_decl — set x to expr as type
@@ -236,11 +348,9 @@ static AstNode *parse_var_decl(Parser *p) {
 	/* field assign: set ident 's field to expr as type */
 	if (p->peek.type == TOK_APOSTROPHE_S) {
 		AstNode *node      = ast_new(NODE_ASSIGN, line);
-		node->field.object = strdup(p->current.val);
-		advance(p); /* consume ident */
-		advance(p); /* consume 's   */
-		node->field.field = strdup(p->current.val);
-		advance(p); /* consume field */
+		node->field.object = expect_name(p);
+		advance(p); /* consume 's */
+		node->field.field = expect_name(p);
 		expect(p, TOK_TO);
 		node->field.value = parse_expr(p);
 		expect(p, TOK_AS);
@@ -249,16 +359,18 @@ static AstNode *parse_var_decl(Parser *p) {
 	}
 
 	AstNode *node       = ast_new(NODE_VAR_DECL, line);
-	node->var_decl.name = strdup(p->current.val);
-	advance(p); /* consume ident */
+	node->var_decl.name = expect_name(p);
 	expect(p, TOK_TO);
 	node->var_decl.value = parse_expr(p);
 	expect(p, TOK_AS);
-	node->var_decl.annotation = parse_type(p);
+	if (node->var_decl.value->type == NODE_NEW) {
+		node->var_decl.annotation  = KUKU_STRUCT;
+		node->var_decl.struct_name = expect_name(p);
+	} else {
+		node->var_decl.annotation = parse_type(p);
+	}
 	return node;
 }
-
-
 
 /* parse_print — print with expr */
 static AstNode *parse_print(Parser *p) {
@@ -270,22 +382,17 @@ static AstNode *parse_print(Parser *p) {
 	return node;
 }
 
-
-
 /* parse_input — input into ident as type */
 static AstNode *parse_input(Parser *p) {
 	int line = (int)p->current.line;
 	advance(p); /* consume input */
 	expect(p, TOK_INTO);
 	AstNode *node      = ast_new(NODE_INPUT, line);
-	node->input.target = strdup(p->current.val);
-	advance(p); /* consume ident */
+	node->input.target = expect_name(p);
 	expect(p, TOK_AS);
 	node->input.annotation = parse_type(p);
 	return node;
 }
-
-
 
 /*
  * parse_body — parse statements until end/otherwise/eof
@@ -307,8 +414,6 @@ static AstNode **parse_body(Parser *p, int *count) {
 	return body;
 }
 
-
-
 /* parse_if — if expr then body [otherwise body] end */
 static AstNode *parse_if(Parser *p) {
 	int line = (int)p->current.line;
@@ -326,8 +431,6 @@ static AstNode *parse_if(Parser *p) {
 	return node;
 }
 
-
-
 /* parse_loop — as_long_as expr repeat body end */
 static AstNode *parse_loop(Parser *p) {
 	int line = (int)p->current.line;
@@ -340,8 +443,6 @@ static AstNode *parse_loop(Parser *p) {
 	return node;
 }
 
-
-
 /*
  * parse_define — define Task name [with params] returning type body end
  *              — define StructName with field(type), ...
@@ -353,8 +454,7 @@ static AstNode *parse_define(Parser *p) {
 	/* struct definition */
 	if (p->current.type == TOK_IDENT) {
 		AstNode *node         = ast_new(NODE_STRUCT_DEF, line);
-		node->struct_def.name = strdup(p->current.val);
-		advance(p);
+		node->struct_def.name = expect_name(p);
 		expect(p, TOK_WITH);
 
 		int cap                      = 8;
@@ -373,9 +473,7 @@ static AstNode *parse_define(Parser *p) {
 				                cap * sizeof(KukuType_t));
 			}
 			int i = node->struct_def.field_count++;
-			node->struct_def.field_names[i] =
-			        strdup(p->current.val);
-			advance(p); /* consume field name */
+			node->struct_def.field_names[i] = expect_name(p);
 			expect(p, TOK_LPAREN);
 			node->struct_def.field_types[i] = parse_type(p);
 			expect(p, TOK_RPAREN);
@@ -387,8 +485,7 @@ static AstNode *parse_define(Parser *p) {
 	/* task definition */
 	expect(p, TOK_TASK);
 	AstNode *node       = ast_new(NODE_TASK_DEF, line);
-	node->task_def.name = strdup(p->current.val);
-	advance(p); /* consume task name */
+	node->task_def.name = expect_name(p);
 
 	int cap                    = 8;
 	node->task_def.param_count = 0;
@@ -408,8 +505,7 @@ static AstNode *parse_define(Parser *p) {
 				                cap * sizeof(KukuType_t));
 			}
 			int i = node->task_def.param_count++;
-			node->task_def.param_names[i] = strdup(p->current.val);
-			advance(p); /* consume param name */
+			node->task_def.param_names[i] = expect_name(p);
 			expect(p, TOK_LPAREN);
 			node->task_def.param_types[i] = parse_type(p);
 			expect(p, TOK_RPAREN);
@@ -429,14 +525,11 @@ static AstNode *parse_define(Parser *p) {
 	return node;
 }
 
-
-
 /* parse_task_call — called after run is consumed, name [with args] */
 static AstNode *parse_task_call(Parser *p) {
 	int      line        = (int)p->current.line;
 	AstNode *node        = ast_new(NODE_TASK_CALL, line);
-	node->task_call.name = strdup(p->current.val);
-	advance(p); /* consume task name */
+	node->task_call.name = expect_name(p);
 
 	int cap                   = 8;
 	node->task_call.arg_count = 0;
@@ -458,8 +551,6 @@ static AstNode *parse_task_call(Parser *p) {
 	return node;
 }
 
-
-
 /* parse_give_back — give_back [expr] */
 static AstNode *parse_give_back(Parser *p) {
 	int line = (int)p->current.line;
@@ -469,8 +560,6 @@ static AstNode *parse_give_back(Parser *p) {
 		node->give_back.expr = parse_expr(p);
 	return node;
 }
-
-
 
 static AstNode *parse_statement(Parser *p) {
 	switch (p->current.type) {
@@ -497,8 +586,6 @@ static AstNode *parse_statement(Parser *p) {
 		exit(1);
 	}
 }
-
-
 
 AstNode *parse_program(Parser *p) {
 	AstNode  *node  = ast_new(NODE_PROGRAM, 0);

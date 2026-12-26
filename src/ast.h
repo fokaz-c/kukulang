@@ -33,7 +33,8 @@ typedef enum {
 	NODE_FLOAT_LIT,
 	NODE_TEXT_LIT,
 	NODE_CHAR_LIT,
-	NODE_BOOL_LIT
+	NODE_BOOL_LIT,
+	NODE_NEW           /* new Human                 */
 } NodeType_t;
 
 typedef struct AstNode AstNode;
@@ -50,7 +51,7 @@ struct AstNode {
 		/* NODE_FLOAT_LIT */
 		double float_val;
 
-		/* NODE_TEXT_LIT, NODE_IDENT */
+		/* NODE_TEXT_LIT, NODE_IDENT, NODE_NEW (struct name) */
 		char *str_val;
 
 		/* NODE_CHAR_LIT */
@@ -71,6 +72,7 @@ struct AstNode {
 			char      *name;
 			KukuType_t annotation;
 			AstNode   *value;
+			char      *struct_name; /* set if KUKU_STRUCT */
 		} var_decl;
 
 		/* NODE_PRINT */

@@ -169,6 +169,11 @@ Token lexer_next(Lexer *l) {
 		char    *buf = malloc(len + 1);
 		memcpy(buf, l->source + start, len);
 		buf[len] = '\0';
+		if (l->source[l->pos] != '"') { /* unterminated */
+			free(buf);
+			make_token(&t, TOK_UNKNOWN, NULL, l->line);
+			return t;
+		}
 		l->pos++; /* skip closing " */
 		make_token(&t, TOK_TEXT_LIT, buf, l->line);
 		return t;
@@ -177,6 +182,10 @@ Token lexer_next(Lexer *l) {
 	/* char literal */
 	if (l->source[l->pos] == '\'') {
 		l->pos++;
+		if (l->source[l->pos] == '\0' || l->source[l->pos + 1] != '\'') {
+			make_token(&t, TOK_UNKNOWN, NULL, l->line);
+			return t;
+		}
 		char *buf = malloc(2);
 		buf[0]    = l->source[l->pos++];
 		buf[1]    = '\0';

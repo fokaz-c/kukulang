@@ -1,0 +1,302 @@
+#define _POSIX_C_SOURCE 200809L
+#include "parser.h"
+#include "test.h"
+#include <stdlib.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* ASan also exits with 1 by default, which would pass for a parse error */
+const char *__asan_default_options(void) {
+	return "exitcode=99";
+}
+
+static AstNode *parse(Parser *p, const char *src) {
+	*p = parser_init(src);
+	return parse_program(p);
+}
+
+static void test_var_decl(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "set x to 100 as int\n");
+	CHECK(prog->type == NODE_PROGRAM);
+	CHECK(prog->task_def.body_count == 1);
+	AstNode *n = prog->task_def.body[0];
+	CHECK(n->type == NODE_VAR_DECL);
+	CHECK_STR(n->var_decl.name, "x");
+	CHECK(n->var_decl.annotation == KUKU_INT);
+	CHECK(n->var_decl.value->type == NODE_INT_LIT);
+	CHECK(n->var_decl.value->int_val == 100);
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_print_and_input(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "print with \"hi\"\ninput into age as int\n");
+	CHECK(prog->task_def.body_count == 2);
+	CHECK(prog->task_def.body[0]->type == NODE_PRINT);
+	CHECK(prog->task_def.body[0]->print.expr->type == NODE_TEXT_LIT);
+	AstNode *in = prog->task_def.body[1];
+	CHECK(in->type == NODE_INPUT);
+	CHECK_STR(in->input.target, "age");
+	CHECK(in->input.annotation == KUKU_INT);
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_if_else(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "if x is_greater_than 5 then\n"
+	                          "  print with \"a\"\n"
+	                          "otherwise\n"
+	                          "  print with \"b\"\n"
+	                          "  print with \"c\"\n"
+	                          "end\n");
+	AstNode *n = prog->task_def.body[0];
+	CHECK(n->type == NODE_IF);
+	CHECK(n->if_stmt.condition->type == NODE_BIN_OP);
+	CHECK(n->if_stmt.then_count == 1);
+	CHECK(n->if_stmt.else_count == 2);
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_loop(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "as_long_as x is_not 0 repeat\n"
+	                          "  set x to x minus 1 as int\n"
+	                          "end\n");
+	AstNode *n = prog->task_def.body[0];
+	CHECK(n->type == NODE_LOOP);
+	CHECK(n->loop.body_count == 1);
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_task_def_and_call(void) {
+	Parser   p;
+	AstNode *prog =
+	    parse(&p, "define Task add with a(int), b(int) returning int\n"
+	              "  give_back a plus b\n"
+	              "end\n"
+	              "set r to run add with 1, 5 as int\n");
+	CHECK(prog->task_def.body_count == 2);
+	AstNode *t = prog->task_def.body[0];
+	CHECK(t->type == NODE_TASK_DEF);
+	CHECK_STR(t->task_def.name, "add");
+	CHECK(t->task_def.param_count == 2);
+	CHECK(t->task_def.return_type == KUKU_INT);
+	CHECK(t->task_def.body[0]->type == NODE_GIVE_BACK);
+	AstNode *call = prog->task_def.body[1]->var_decl.value;
+	CHECK(call->type == NODE_TASK_CALL);
+	CHECK_STR(call->task_call.name, "add");
+	CHECK(call->task_call.arg_count == 2);
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_precedence(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "set x to 1 plus 2 times 3 as int\n");
+	AstNode *e    = prog->task_def.body[0]->var_decl.value;
+	/* expect 1 plus (2 times 3) */
+	CHECK(e->type == NODE_BIN_OP);
+	CHECK_STR(e->bin_op.op, "plus");
+	CHECK(e->bin_op.right->type == NODE_BIN_OP);
+	CHECK_STR(e->bin_op.right->bin_op.op, "times");
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_unary_not(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "set b to not true as bool\n");
+	AstNode *e    = prog->task_def.body[0]->var_decl.value;
+	CHECK(e->type == NODE_UNARY_OP);
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_struct_def(void) {
+	Parser   p;
+	AstNode *prog =
+	    parse(&p, "define Human with name(text), age(int)\n");
+	CHECK(prog->task_def.body_count == 1);
+	AstNode *n = prog->task_def.body[0];
+	CHECK(n->type == NODE_STRUCT_DEF);
+	CHECK_STR(n->struct_def.name, "Human");
+	CHECK(n->struct_def.field_count == 2);
+	CHECK_STR(n->struct_def.field_names[0], "name");
+	CHECK(n->struct_def.field_types[0] == KUKU_TEXT);
+	CHECK_STR(n->struct_def.field_names[1], "age");
+	CHECK(n->struct_def.field_types[1] == KUKU_INT);
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_field_assign_and_access(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "set user's name to \"bo\" as text\n"
+	                          "print with user's name\n");
+	CHECK(prog->task_def.body_count == 2);
+	AstNode *a = prog->task_def.body[0];
+	CHECK(a->type == NODE_ASSIGN);
+	CHECK_STR(a->field.object, "user");
+	CHECK_STR(a->field.field, "name");
+	CHECK(a->field.value->type == NODE_TEXT_LIT);
+	AstNode *f = prog->task_def.body[1]->print.expr;
+	CHECK(f->type == NODE_FIELD_ACCESS);
+	CHECK_STR(f->field.object, "user");
+	CHECK_STR(f->field.field, "name");
+	CHECK(f->field.value == NULL);
+	ast_free(prog);
+	parser_free(&p);
+}
+
+/* optional parts left out, and arrays that grow past their first size */
+static void test_free_edge_cases(void) {
+	Parser   p;
+	AstNode *prog = parse(
+	    &p, "define Big with a(int), b(int), c(int), d(int), e(int), "
+	        "f(int), g(int), h(int), i(char)\n"
+	        "define Task noop returning nothing\n"
+	        "  give_back\n"
+	        "end\n"
+	        "if true then otherwise end\n"
+	        "if false then print with 'c' end\n"
+	        "run noop\n"
+	        "run f with 1, 2, 3, 4, 5, 6, 7, 8, 1.5\n");
+	CHECK(prog->task_def.body_count == 6);
+	CHECK(prog->task_def.body[0]->struct_def.field_count == 9);
+	CHECK(prog->task_def.body[1]->task_def.body[0]->give_back.expr ==
+	      NULL);
+	CHECK(prog->task_def.body[3]->if_stmt.else_body == NULL);
+	CHECK(prog->task_def.body[5]->task_call.arg_count == 9);
+	ast_free(prog);
+	parser_free(&p);
+	ast_free(NULL);
+}
+
+/* exit status of a child that parses src, or -1 if it did not exit */
+static void test_associativity_and_levels(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "set a to 10 minus 2 minus 3 as int\n"
+	                          "set b to 2 times 3 plus 1 as int\n"
+	                          "set c to not x and y as bool\n"
+	                          "set d to not x is 5 as bool\n");
+	AstNode **s = prog->task_def.body;
+
+	AstNode *a = s[0]->var_decl.value; /* (10 - 2) - 3 */
+	CHECK_STR(a->bin_op.left->bin_op.op, "minus");
+	CHECK(a->bin_op.right->int_val == 3);
+	AstNode *b = s[1]->var_decl.value; /* (2 * 3) + 1 */
+	CHECK_STR(b->bin_op.op, "plus");
+	CHECK_STR(b->bin_op.left->bin_op.op, "times");
+	AstNode *c = s[2]->var_decl.value; /* (not x) and y */
+	CHECK_STR(c->bin_op.op, "and");
+	CHECK(c->bin_op.left->type == NODE_UNARY_OP);
+	AstNode *d = s[3]->var_decl.value; /* not (x is 5) */
+	CHECK(d->type == NODE_UNARY_OP);
+	CHECK_STR(d->bin_op.right->bin_op.op, "is");
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_new_struct(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "set u to new Human as Human\n");
+	AstNode *n    = prog->task_def.body[0];
+	CHECK(n->var_decl.annotation == KUKU_STRUCT);
+	CHECK_STR(n->var_decl.struct_name, "Human");
+	CHECK(n->var_decl.value->type == NODE_NEW);
+	CHECK_STR(n->var_decl.value->str_val, "Human");
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static int parse_status(const char *src) {
+	fflush(NULL);
+	pid_t pid = fork();
+	if (pid < 0)
+		return -1;
+	if (pid == 0) {
+		Parser p;
+		if (!freopen("/dev/null", "w", stderr))
+			_exit(2);
+		AstNode *prog = parse(&p, src);
+		ast_free(prog);
+		parser_free(&p);
+		_exit(0);
+	}
+	int status;
+	if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
+		return -1;
+	return WEXITSTATUS(status);
+}
+
+static void test_bad_syntax(void) {
+	/* the harness itself must report success for good input */
+	CHECK(parse_status("print with 1\n") == 0);
+
+	/* missing keywords and punctuation */
+	CHECK(parse_status("set x 100 as int\n") == 1);
+	CHECK(parse_status("set x to 100 int\n") == 1);
+	CHECK(parse_status("set user's name \"bo\" as text\n") == 1);
+	CHECK(parse_status("print \"hi\"\n") == 1);
+	CHECK(parse_status("input age as int\n") == 1);
+	CHECK(parse_status("if true print with 1 end\n") == 1);
+	CHECK(parse_status("if true then print with 1\n") == 1);
+	CHECK(parse_status("as_long_as true print with 1 end\n") == 1);
+	CHECK(parse_status("as_long_as true repeat print with 1\n") == 1);
+	CHECK(parse_status("define Human name(text)\n") == 1);
+	CHECK(parse_status("define Human with name text\n") == 1);
+	CHECK(parse_status("define Human with name(text\n") == 1);
+	CHECK(parse_status("define add returning int end\n") == 1);
+	CHECK(parse_status("define Task f give_back 1 end\n") == 1);
+	CHECK(parse_status("define Task f returning int give_back 1\n") ==
+	      1);
+
+	/* bad types, expressions and statements */
+	CHECK(parse_status("set x to 1 as number\n") == 1);
+	CHECK(parse_status("set x to as int\n") == 1);
+	CHECK(parse_status("print with 1 plus\n") == 1);
+	CHECK(parse_status("end\n") == 1);
+	CHECK(parse_status("100\n") == 1);
+}
+
+static void test_bad_names_and_literals(void) {
+	const char *bad[] = {
+	    "set to to 1 as int\n",
+	    "set 5 to 1 as int\n",
+	    "input into 5 as int\n",
+	    "define Human with text(text)\n",
+	    "define Task 1 returning nothing end\n",
+	    "define Task f with to(int) returning nothing end\n",
+	    "run to\n",
+	    "set x to new 5 as Human\n",
+	    "print with \"abc",
+	    "print with 'a",
+	    "print with '",
+	};
+	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
+		CHECK(parse_status(bad[i]) == 1);
+}
+
+int main(void) {
+	test_var_decl();
+	test_print_and_input();
+	test_if_else();
+	test_loop();
+	test_task_def_and_call();
+	test_precedence();
+	test_unary_not();
+	test_struct_def();
+	test_associativity_and_levels();
+	test_new_struct();
+	test_bad_names_and_literals();
+	test_field_assign_and_access();
+	test_free_edge_cases();
+	test_bad_syntax();
+	TEST_DONE();
+}

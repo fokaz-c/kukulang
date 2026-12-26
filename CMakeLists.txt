@@ -31,5 +31,18 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
     target_link_options(kukuc PRIVATE -fsanitize=address)
 endif()
 
+# Tests (run with: ctest --output-on-failure)
+enable_testing()
+foreach(t lexer parser)
+    add_executable(test_${t} tests/test_${t}.c src/lexer.c src/parser.c)
+    target_include_directories(test_${t} PRIVATE src tests)
+    add_test(NAME ${t} COMMAND test_${t})
+endforeach()
+
+add_executable(test_runtime tests/test_runtime.c)
+target_include_directories(test_runtime PRIVATE runtime tests)
+target_link_libraries(test_runtime PRIVATE kukuruntime)
+add_test(NAME runtime COMMAND test_runtime)
+
 # Install
 install(TARGETS kukuc DESTINATION bin)
