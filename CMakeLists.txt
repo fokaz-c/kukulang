@@ -45,7 +45,7 @@ target_link_libraries(test_runtime PRIVATE kukuruntime)
 add_test(NAME runtime COMMAND test_runtime)
 
 # End to end: .kuku -> C -> executable, then compare output
-foreach(p calculator hello-world structs factorial fibonacci fizzbuzz primes
+foreach(p battle calculator hello-world structs factorial fibonacci fizzbuzz primes
           temperature greeting semantics input divzero
           features modzero)
     set(src ${CMAKE_SOURCE_DIR}/examples/${p}.kuku)

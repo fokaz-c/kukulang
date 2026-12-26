@@ -1,0 +1,86 @@
+--- turn
+1
+Ada
+misses!
+Dragon
+hits for
+12
+--- turn
+2
+Ada
+hits for
+13
+Dragon
+hits for
+11
+--- turn
+3
+Ada
+hits for
+15
+Dragon
+hits for
+9
+--- turn
+4
+Ada
+hits for
+15
+Dragon
+hits for
+9
+--- turn
+5
+Ada drinks a potion
+Dragon
+hits for
+11
+--- turn
+6
+Ada
+hits for
+14
+Dragon
+misses!
+--- turn
+7
+Ada
+hits for
+14
+Dragon
+hits for
+13
+--- turn
+8
+Ada
+hits for
+12
+Dragon
+hits for
+18
+--- turn
+9
+Ada drinks a potion
+Dragon
+hits for
+13
+--- turn
+10
+Ada
+misses!
+Dragon
+hits for
+13
+--- turn
+11
+Ada
+hits for
+13
+--- result
+Ada wins with health
+1
+turns, damage dealt, and their greatest common divisor
+11
+96
+1
+exit=0

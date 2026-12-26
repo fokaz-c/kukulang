@@ -42,13 +42,11 @@ the source before `kukuc` starts.
 
 ## Docs
 
-Generate and view docs locally:
+Build the docs and serve them on http://127.0.0.1:8080:
 
 ```bash
-cd docs
-sphinx-build -b html . _build/html
-cd _build/html
-python -m http.server 8080
+scripts/docs.sh               # --port N to change the port, --build-only to skip serving
 ```
 
-Then open `http://localhost:8080` in your browser.
+Needs `sphinx-build` and Graphviz (`dot`). The developer reference covers the
+code layout and how the compiler works.
