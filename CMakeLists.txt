@@ -54,7 +54,7 @@ foreach(p calculator hello-world structs factorial fibonacci fizzbuzz primes
     endif()
     add_test(NAME program_${p} COMMAND ${CMAKE_COMMAND}
         -DKUKUC=$<TARGET_FILE:kukuc> -DCC=${CMAKE_C_COMPILER} -DSRC=${src}
-        -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/programs/${p}.out
+        -DEXPECTED=${CMAKE_SOURCE_DIR}/tests/programs/${p}.expected
         -DRUNTIME=${CMAKE_SOURCE_DIR}/runtime
         -DWORK=${CMAKE_BINARY_DIR}/programs/${p}
         -P ${CMAKE_SOURCE_DIR}/tests/run_program.cmake)

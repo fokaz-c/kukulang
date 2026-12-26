@@ -18,7 +18,7 @@ if(NOT rc EQUAL 0)
     message(FATAL_ERROR "C compiler rejected the generated code")
 endif()
 
-string(REGEX REPLACE "\\.out$" ".in" input ${EXPECTED})
+string(REGEX REPLACE "\\.expected$" ".in" input ${EXPECTED})
 set(stdin_args)
 if(EXISTS ${input})
     set(stdin_args INPUT_FILE ${input})

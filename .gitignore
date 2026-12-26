@@ -56,6 +56,3 @@ dkms.conf
 
 /docs/_build/*
 build/
-
-# expected output of the program tests
-!tests/programs/*.out
