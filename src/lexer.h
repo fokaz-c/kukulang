@@ -56,6 +56,8 @@ typedef enum {
 	TOK_MINUS,
 	TOK_TIMES,
 	TOK_DIVIDED_BY,
+	TOK_MODULO,
+	TOK_NEG, /* a single - (prefix negation) */
 
 	/* comparison */
 	TOK_IS,
@@ -80,6 +82,7 @@ typedef enum {
 
 /*
  * @val is heap-allocated, free with token_free()
+ *      (for TOK_UNKNOWN it holds the offending character)
  * @line is 1-indexed
  */
 typedef struct {

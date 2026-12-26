@@ -37,6 +37,19 @@ static void test_valid(void) {
 	    /* the same name in two sibling blocks may differ in type */
 	    "if true then set y to 1 as int end\n"
 	    "if true then set y to \"s\" as text end\n",
+	    "set r to 7 modulo 3 as int\n",
+	    "set x to 7 as int\nset r to x modulo -x as int\n",
+	    "set x to -5 as int\nset y to - -x as int\n",
+	    "set x to -1.5 as float\nset y to -x times x as float\n",
+	    ADD "set r to -run add with 1, 2 as int\n",
+	    USER "set r to -u's age modulo 2 as int\n",
+	    "set b to not (-1 is_less_than 0) as bool\n",
+	    "set x to (1 plus 2) times 3 as int\n",
+	    "define Task f with n(int) returning int\n"
+	    "  if n is 0 then give_back 1\n"
+	    "  otherwise if n is 1 then give_back 2\n"
+	    "  otherwise give_back 3 end\n"
+	    "end\n",
 	};
 	for (size_t i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) {
 		int n = errors_in(ok[i]);
@@ -87,6 +100,27 @@ static void test_invalid(void) {
 	    USER "set u's age to 3 as text\n",
 	    "set n to 1 as int\nprint with n's age\n",
 	    "set n to 1 as int\ninput into n as text\n",
+	    "set x to 1.0 modulo 2.0 as float\n",
+	    "set x to 1 modulo 2.0 as int\n",
+	    "set x to 'a' modulo 'b' as char\n",
+	    "set x to 7 modulo 2 as float\n",
+	    "set x to -true as bool\n",
+	    "set x to -\"s\" as text\n",
+	    "set x to -'a' as char\n",
+	    "set x to -1.5 as int\n",
+	    "set x to -nope as int\n",
+	    USER "set x to -u as int\n",
+	    "set b to not -1 as bool\n",
+	    /* without a final otherwise, a path falls off the end */
+	    "define Task f with n(int) returning int\n"
+	    "  if n is 0 then give_back 1\n"
+	    "  otherwise if n is 1 then give_back 2 end\n"
+	    "end\n",
+	    "if false then print with 1\n"
+	    "otherwise if 1 then print with 2 end\n",
+	    "if false then print with 1\n"
+	    "otherwise if true then set y to 1 as int\n"
+	    "otherwise print with y end\n",
 	};
 	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
 		int n = errors_in(bad[i]);

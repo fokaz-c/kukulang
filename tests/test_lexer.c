@@ -94,7 +94,44 @@ static void test_empty(void) {
 	expect_tokens("", NULL, 0);
 }
 
+static void test_char_s_and_possessive(void) {
+	Lexer l = lexer_init("'s' user's name 'a' ''' x's 's'");
+	Token_t e[] = {TOK_CHAR_LIT, TOK_IDENT,        TOK_APOSTROPHE_S,
+	               TOK_IDENT,    TOK_CHAR_LIT,     TOK_CHAR_LIT,
+	               TOK_IDENT,    TOK_APOSTROPHE_S, TOK_CHAR_LIT};
+	const char *vals[] = {"s",  "user", NULL, "name", "a",
+	                      "\'", "x",    NULL, "s"};
+	for (int i = 0; i < 9; i++) {
+		Token t = lexer_next(&l);
+		CHECK(t.type == e[i]);
+		if (vals[i])
+			CHECK_STR(t.val, vals[i]);
+		token_free(&t);
+	}
+}
+
+static void test_modulo_and_negation(void) {
+	Token_t e[] = {TOK_IDENT, TOK_MODULO,  TOK_NEG,   TOK_INT_LIT,
+	               TOK_NEG,   TOK_LPAREN,  TOK_IDENT, TOK_RPAREN,
+	               TOK_IDENT, TOK_MINUS,   TOK_NEG,   TOK_NEG,
+	               TOK_IDENT};
+	expect_tokens("a modulo -1 -(b) c minus - -d -- - e", e, 13);
+}
+
+static void test_lines_inside_literals(void) {
+	Lexer l = lexer_init("\"a\nb\" x");
+	Token a = lexer_next(&l);
+	Token b = lexer_next(&l);
+	CHECK(a.line == 1);
+	CHECK(b.line == 2);
+	token_free(&a);
+	token_free(&b);
+}
+
 int main(void) {
+	test_char_s_and_possessive();
+	test_modulo_and_negation();
+	test_lines_inside_literals();
 	test_var_decl();
 	test_literals();
 	test_operators();

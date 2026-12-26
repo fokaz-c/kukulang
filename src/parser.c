@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "parser.h"
 #include "lexer.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +35,8 @@ static const char *op_str(Token_t t) {
 		return "times";
 	case TOK_DIVIDED_BY:
 		return "divided_by";
+	case TOK_MODULO:
+		return "modulo";
 	case TOK_IS:
 		return "is";
 	case TOK_IS_NOT:
@@ -49,6 +52,119 @@ static const char *op_str(Token_t t) {
 	default:
 		return "unknown";
 	}
+}
+
+/* how a token is spelled in the source, for error messages */
+static const char *token_spelling(Token_t t) {
+	switch (t) {
+	case TOK_SET:
+		return "set";
+	case TOK_TO:
+		return "to";
+	case TOK_AS:
+		return "as";
+	case TOK_TYPE_INT:
+		return "int";
+	case TOK_TYPE_FLOAT:
+		return "float";
+	case TOK_TYPE_TEXT:
+		return "text";
+	case TOK_TYPE_BOOL:
+		return "bool";
+	case TOK_TYPE_CHAR:
+		return "char";
+	case TOK_PRINT:
+		return "print";
+	case TOK_INPUT:
+		return "input";
+	case TOK_WITH:
+		return "with";
+	case TOK_INTO:
+		return "into";
+	case TOK_DEFINE:
+		return "define";
+	case TOK_NEW:
+		return "new";
+	case TOK_TASK:
+		return "Task";
+	case TOK_RETURNING:
+		return "returning";
+	case TOK_NOTHING:
+		return "nothing";
+	case TOK_RUN:
+		return "run";
+	case TOK_GIVE_BACK:
+		return "give_back";
+	case TOK_IF:
+		return "if";
+	case TOK_THEN:
+		return "then";
+	case TOK_OTHERWISE:
+		return "otherwise";
+	case TOK_END:
+		return "end";
+	case TOK_AS_LONG_AS:
+		return "as_long_as";
+	case TOK_REPEAT:
+		return "repeat";
+	case TOK_NOT:
+		return "not";
+	case TOK_NEG:
+		return "-";
+	case TOK_COMMA:
+		return ",";
+	case TOK_LPAREN:
+		return "(";
+	case TOK_RPAREN:
+		return ")";
+	case TOK_APOSTROPHE_S:
+		return "'s";
+	default:
+		return op_str(t);
+	}
+}
+
+/* report "expected <what>, got <current token>" and exit */
+static _Noreturn void syntax_error(Parser *p, const char *what) {
+	const Token *t = &p->current;
+	fprintf(stderr, "line %lu: expected %s, got ", t->line, what);
+	switch (t->type) {
+	case TOK_EOF:
+		fprintf(stderr, "end of file\n");
+		break;
+	case TOK_IDENT:
+		fprintf(stderr, "name '%s'\n", t->val);
+		break;
+	case TOK_INT_LIT:
+	case TOK_FLOAT_LIT:
+		fprintf(stderr, "number '%s'\n", t->val);
+		break;
+	case TOK_BOOL_LIT:
+		fprintf(stderr, "'%s'\n", t->val);
+		break;
+	case TOK_TEXT_LIT:
+		fprintf(stderr, "a text literal\n");
+		break;
+	case TOK_CHAR_LIT:
+		fprintf(stderr, "a char literal\n");
+		break;
+	case TOK_UNKNOWN:
+		if (t->val[0] == '"')
+			fprintf(stderr, "an unterminated text literal\n");
+		else if (t->val[0] == '\'')
+			fprintf(stderr, "a malformed char literal\n");
+		else if (isprint((unsigned char)t->val[0]))
+			fprintf(stderr, "unrecognized character '%c'\n",
+			        t->val[0]);
+		else
+			fprintf(stderr, "unrecognized byte 0x%02x\n",
+			        (unsigned char)t->val[0]);
+		break;
+	default:
+		fprintf(stderr, "'%s'\n", token_spelling(t->type));
+		break;
+	}
+	exit(1);
 }
 
 Parser parser_init(const char *src) {
@@ -72,9 +188,9 @@ static void advance(Parser *p) {
 
 static void expect(Parser *p, Token_t type) {
 	if (p->current.type != type) {
-		fprintf(stderr, "line %lu: expected token %d got %d\n",
-		        p->current.line, type, p->current.type);
-		exit(1);
+		char what[32];
+		snprintf(what, sizeof(what), "'%s'", token_spelling(type));
+		syntax_error(p, what);
 	}
 	advance(p);
 }
@@ -82,8 +198,7 @@ static void expect(Parser *p, Token_t type) {
 /* consume an identifier and return a copy of it; anything else is an error */
 static char *expect_name(Parser *p) {
 	if (p->current.type != TOK_IDENT) {
-		fprintf(stderr, "line %lu: expected a name\n", p->current.line);
-		exit(1);
+		syntax_error(p, "a name");
 	}
 	char *name = strdup(p->current.val);
 	advance(p);
@@ -108,6 +223,7 @@ static int precedence(Token_t t) {
 		return 5;
 	case TOK_TIMES:
 	case TOK_DIVIDED_BY:
+	case TOK_MODULO:
 		return 6;
 	default:
 		return 0;
@@ -228,15 +344,15 @@ static KukuType_t parse_type(Parser *p) {
 		t = KUKU_CHAR;
 		break;
 	default:
-		fprintf(stderr, "line %lu: expected type\n", p->current.line);
-		exit(1);
+		syntax_error(p, "a type");
 	}
 	advance(p);
 	return t;
 }
 
 /*
- * parse_primary — literal, ident, field access, task call, new, not
+ * parse_primary — literal, ident, field access, task call, new, not,
+ *                 negation, parenthesized expression
  */
 static AstNode *parse_primary(Parser *p) {
 	AstNode *left = NULL;
@@ -287,6 +403,23 @@ static AstNode *parse_primary(Parser *p) {
 		node->bin_op.right = parse_binary(p, 4);
 		return node;
 	}
+	case TOK_NEG: {
+		advance(p);
+		/* `not` would swallow operators that - binds tighter than */
+		if (p->current.type == TOK_NOT)
+			syntax_error(p, "a value after '-'");
+		AstNode *node      = ast_new(NODE_UNARY_OP, line);
+		node->bin_op.op    = strdup("neg");
+		node->bin_op.left  = NULL;
+		node->bin_op.right = parse_primary(p);
+		return node;
+	}
+	case TOK_LPAREN: {
+		advance(p);
+		left = parse_expr(p);
+		expect(p, TOK_RPAREN);
+		break;
+	}
 	case TOK_NEW: {
 		advance(p); /* consume new */
 		left          = ast_new(NODE_NEW, line);
@@ -309,9 +442,7 @@ static AstNode *parse_primary(Parser *p) {
 		break;
 	}
 	default:
-		fprintf(stderr, "line %lu: unexpected token in expression\n",
-		        p->current.line);
-		exit(1);
+		syntax_error(p, "an expression");
 	}
 
 	return left;
@@ -414,7 +545,12 @@ static AstNode **parse_body(Parser *p, int *count) {
 	return body;
 }
 
-/* parse_if — if expr then body [otherwise body] end */
+/*
+ * parse_if — if expr then body [otherwise body] end
+ *
+ * `otherwise if` on one line chains: the nested if is the whole else body
+ * and its `end` closes the chain.
+ */
 static AstNode *parse_if(Parser *p) {
 	int line = (int)p->current.line;
 	advance(p); /* consume if */
@@ -423,7 +559,15 @@ static AstNode *parse_if(Parser *p) {
 	expect(p, TOK_THEN);
 	node->if_stmt.then_body = parse_body(p, &node->if_stmt.then_count);
 	if (p->current.type == TOK_OTHERWISE) {
+		uint64_t otherwise_line = p->current.line;
 		advance(p);
+		if (p->current.type == TOK_IF &&
+		    p->current.line == otherwise_line) {
+			node->if_stmt.else_body  = malloc(sizeof(AstNode *));
+			node->if_stmt.else_count = 1;
+			node->if_stmt.else_body[0] = parse_if(p);
+			return node;
+		}
 		node->if_stmt.else_body =
 		        parse_body(p, &node->if_stmt.else_count);
 	}
@@ -551,12 +695,13 @@ static AstNode *parse_task_call(Parser *p) {
 	return node;
 }
 
-/* parse_give_back — give_back [expr] */
+/* parse_give_back — give_back [expr], expr must start on the same line */
 static AstNode *parse_give_back(Parser *p) {
-	int line = (int)p->current.line;
+	uint64_t line = p->current.line;
 	advance(p); /* consume give_back */
-	AstNode *node = ast_new(NODE_GIVE_BACK, line);
-	if (p->current.type != TOK_END && p->current.type != TOK_EOF)
+	AstNode *node = ast_new(NODE_GIVE_BACK, (int)line);
+	if (p->current.line == line && p->current.type != TOK_END &&
+	    p->current.type != TOK_OTHERWISE && p->current.type != TOK_EOF)
 		node->give_back.expr = parse_expr(p);
 	return node;
 }
@@ -581,9 +726,7 @@ static AstNode *parse_statement(Parser *p) {
 	case TOK_GIVE_BACK:
 		return parse_give_back(p);
 	default:
-		fprintf(stderr, "line %lu: unexpected token %d\n",
-		        p->current.line, p->current.type);
-		exit(1);
+		syntax_error(p, "a statement");
 	}
 }
 

@@ -1,0 +1,68 @@
+-- Negation, modulo, parentheses, chars, otherwise if and bare give_back
+
+define Task sign with n(int) returning text
+    if n is_less_than 0 then
+        give_back "negative"
+    otherwise if n is 0 then
+        give_back "zero"
+    otherwise
+        give_back "positive"
+    end
+end
+
+define Task countdown with n(int) returning nothing
+    if n is_less_than 1 then
+        give_back
+    otherwise
+        print with n
+        run countdown with n minus 1
+    end
+end
+
+define Task say with n(int) returning int
+    print with n
+    give_back n
+end
+
+define Task pair with a(int), b(int) returning nothing
+    print with a
+    print with b
+end
+
+set x to 7 as int
+set negated to -x as int
+print with negated
+print with -5
+print with -(x plus 3)
+print with 2 minus -3
+
+set t to 2.5 as float
+print with -t
+print with -(t plus 0.5)
+
+print with 2 plus 3 times 4
+print with (2 plus 3) times 4
+print with 10 plus 17 modulo 5
+
+-- the parentheses keep 4 as the second argument of pair
+run pair with (run say with 2), 4
+
+print with run sign with -5
+print with run sign with 0
+print with run sign with x
+
+run countdown with 3
+
+set letter to 's' as char
+print with letter
+print with letter is 's'
+
+-- an `if` on a later line than `otherwise` is a nested block with its own end
+if x is_less_than 0 then
+    print with "below"
+otherwise
+    if x modulo 2 is 1 then
+        print with "odd"
+    end
+    print with "done"
+end
