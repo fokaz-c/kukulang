@@ -273,11 +273,7 @@ static int value(Gen *g, const AstNode *n) {
 			fprintf(g->out, "%lldLL", n->int_val);
 		break;
 	case NODE_FLOAT_LIT:
-		/* a literal too large for a double parses as infinity */
-		if (n->float_val > 1.7976931348623157e308)
-			fputs("1.0 / 0.0", g->out);
-		else
-			fprintf(g->out, "%.17e", n->float_val);
+		fprintf(g->out, "%.17e", n->float_val);
 		break;
 	case NODE_TEXT_LIT:
 		text_literal(g, n->str_val);
@@ -329,6 +325,48 @@ static void var_decl(Gen *g, const AstNode *n) {
 	fputs(";\n", g->out);
 }
 
+static int chains(const AstNode *n) {
+	return n->if_stmt.else_count == 1 &&
+	       n->if_stmt.else_body[0]->type == NODE_IF;
+}
+
+/*
+ * An "otherwise if" chain is written as sibling blocks that jump to one
+ * label, so a long chain does not nest the C ever deeper.
+ */
+static void if_chain(Gen *g, const AstNode *n) {
+	int label = ++g->temps;
+
+	for (;;) {
+		indent(g);
+		fputs("{\n", g->out);
+		g->depth++;
+		int cond = value(g, n->if_stmt.condition);
+		indent(g);
+		fprintf(g->out, "if (tmp%d) {\n", cond);
+		block(g, n->if_stmt.then_body, n->if_stmt.then_count);
+		indent(g);
+		fprintf(g->out, "\tgoto done%d;\n", label);
+		indent(g);
+		fputs("}\n", g->out);
+		g->depth--;
+		indent(g);
+		fputs("}\n", g->out);
+		if (!chains(n))
+			break;
+		n = n->if_stmt.else_body[0];
+	}
+	if (n->if_stmt.else_count) {
+		indent(g);
+		fputs("{\n", g->out);
+		block(g, n->if_stmt.else_body, n->if_stmt.else_count);
+		indent(g);
+		fputs("}\n", g->out);
+	}
+	indent(g);
+	fprintf(g->out, "done%d:;\n", label);
+}
+
 static void stmt(Gen *g, const AstNode *n) {
 	switch (n->type) {
 	case NODE_VAR_DECL:
@@ -359,6 +397,10 @@ static void stmt(Gen *g, const AstNode *n) {
 		break;
 	}
 	case NODE_IF: {
+		if (chains(n)) {
+			if_chain(g, n);
+			break;
+		}
 		int cond = value(g, n->if_stmt.condition);
 		indent(g);
 		fprintf(g->out, "if (tmp%d) {\n", cond);

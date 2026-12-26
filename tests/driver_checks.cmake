@@ -1,0 +1,37 @@
+# Driver behaviour that a single program test cannot show.
+# cmake -DKUKUC= -DCC= -DRUNTIME= -DWORK= -P driver_checks.cmake
+file(REMOVE_RECURSE ${WORK})
+file(MAKE_DIRECTORY ${WORK})
+
+# -o must never overwrite the input, however its path is spelled
+set(source "print with 1\n")
+file(WRITE ${WORK}/in.kuku "${source}")
+file(CREATE_LINK ${WORK}/in.kuku ${WORK}/link.c SYMBOLIC)
+foreach(out in.kuku ./in.kuku ${WORK}/in.kuku link.c)
+    execute_process(COMMAND ${KUKUC} in.kuku -o ${out}
+        WORKING_DIRECTORY ${WORK} RESULT_VARIABLE rc ERROR_QUIET)
+    file(READ ${WORK}/in.kuku now)
+    if(rc EQUAL 0 OR NOT now STREQUAL source)
+        message(FATAL_ERROR "-o ${out} did not protect the input")
+    endif()
+endforeach()
+
+# a long "otherwise if" chain must not nest in the C (clang stops at 256)
+set(chain "set n to 399 as int\nif n is 0 then\n    print with 0\n")
+foreach(i RANGE 1 399)
+    string(APPEND chain "otherwise if n is ${i} then\n    print with ${i}\n")
+endforeach()
+string(APPEND chain "otherwise\n    print with -1\nend\n")
+file(WRITE ${WORK}/chain.kuku "${chain}")
+execute_process(COMMAND ${KUKUC} chain.kuku -o chain.c
+    WORKING_DIRECTORY ${WORK} RESULT_VARIABLE rc)
+file(READ ${WORK}/chain.c c)
+if(NOT rc EQUAL 0 OR c MATCHES "\t\t\t\t\t\t\t\t")
+    message(FATAL_ERROR "chain was not compiled flat")
+endif()
+execute_process(COMMAND ${CC} -std=c11 -Wall -Werror -I${RUNTIME}
+    ${WORK}/chain.c ${RUNTIME}/runtime.c -o ${WORK}/chain RESULT_VARIABLE rc)
+execute_process(COMMAND ${WORK}/chain OUTPUT_VARIABLE out)
+if(NOT rc EQUAL 0 OR NOT out STREQUAL "399\n")
+    message(FATAL_ERROR "chain gave the wrong result: ${out}")
+endif()

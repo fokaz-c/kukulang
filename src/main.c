@@ -1,10 +1,12 @@
 #include "codegen.h"
 #include "parser.h"
 #include "sema.h"
+#define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static const char *type_name(KukuType_t t) {
 	switch (t) {
@@ -218,6 +220,13 @@ static char *read_file(const char *path) {
 	return buf;
 }
 
+/* true if both paths name one existing file, whatever their spelling */
+static int same_file(const char *a, const char *b) {
+	struct stat x, y;
+	return stat(a, &x) == 0 && stat(b, &y) == 0 && x.st_dev == y.st_dev &&
+	       x.st_ino == y.st_ino;
+}
+
 static int usage(void) {
 	fprintf(stderr, "usage: kukuc <input.kuku> [-o <out.c>] [--ast]\n");
 	return 2;
@@ -259,7 +268,7 @@ int main(int argc, char **argv) {
 	}
 	if (!input)
 		return usage();
-	if (output && strcmp(input, output) == 0) {
+	if (output && same_file(input, output)) {
 		fprintf(stderr, "kukuc: output would overwrite the input\n");
 		return 2;
 	}

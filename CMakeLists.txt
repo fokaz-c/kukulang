@@ -60,5 +60,14 @@ foreach(p calculator hello-world structs factorial fibonacci fizzbuzz primes
         -P ${CMAKE_SOURCE_DIR}/tests/run_program.cmake)
 endforeach()
 
+add_test(NAME driver COMMAND ${CMAKE_COMMAND}
+    -DKUKUC=$<TARGET_FILE:kukuc> -DCC=${CMAKE_C_COMPILER}
+    -DRUNTIME=${CMAKE_SOURCE_DIR}/runtime -DWORK=${CMAKE_BINARY_DIR}/driver
+    -P ${CMAKE_SOURCE_DIR}/tests/driver_checks.cmake)
+
 # Install
-install(TARGETS kukuc DESTINATION bin)
+include(GNUInstallDirs)
+install(TARGETS kukuc DESTINATION ${CMAKE_INSTALL_BINDIR})
+# generated C is compiled together with these
+install(FILES runtime/runtime.h runtime/runtime.c
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/kukuc/runtime)
