@@ -1,0 +1,103 @@
+-- A turn-based battle: structs, tasks, recursion, loops and a
+-- home-made random number generator.
+
+define Fighter with name(text), hp(int), max_hp(int), attack(int), potions(int)
+
+-- Kuku has no random numbers, so step a linear congruential generator
+define Task next_seed with seed(int) returning int
+    give_back (seed times 1103515245 plus 12345) modulo 2147483648
+end
+
+-- a number from 0 to sides - 1, taken from the better high bits
+define Task roll with seed(int), sides(int) returning int
+    give_back seed divided_by 65536 modulo sides
+end
+
+define Task damage_for with attack(int), luck(int) returning int
+    if luck is 0 then
+        give_back 0
+    otherwise if luck is 9 then
+        give_back attack times 2
+    otherwise
+        give_back attack plus luck modulo 5
+    end
+end
+
+define Task report with who(text), damage(int) returning nothing
+    print with who
+    if damage is 0 then
+        print with "misses!"
+        give_back
+    end
+    print with "hits for"
+    print with damage
+end
+
+define Task gcd with a(int), b(int) returning int
+    if b is 0 then
+        give_back a
+    end
+    give_back run gcd with b, (a modulo b)
+end
+
+set hero to new Fighter as Fighter
+set hero's name to "Ada" as text
+set hero's hp to 60 as int
+set hero's max_hp to 60 as int
+set hero's attack to 11 as int
+set hero's potions to 2 as int
+
+set dragon to new Fighter as Fighter
+set dragon's name to "Dragon" as text
+set dragon's hp to 90 as int
+set dragon's max_hp to 90 as int
+set dragon's attack to 9 as int
+
+set seed to 2026 as int
+set turns to 0 as int
+set total to 0 as int
+set fighting to true as bool
+
+as_long_as fighting repeat
+    set turns to turns plus 1 as int
+    print with "--- turn"
+    print with turns
+
+    -- the hero drinks a potion when below a third of full health
+    if hero's hp times 3 is_less_than hero's max_hp and hero's potions is_greater_than 0 then
+        set hero's potions to hero's potions minus 1 as int
+        set hero's hp to hero's hp plus 25 as int
+        print with "Ada drinks a potion"
+    otherwise
+        set seed to run next_seed with seed as int
+        set luck to run roll with seed, 10 as int
+        set hit to run damage_for with (hero's attack), luck as int
+        set dragon's hp to dragon's hp minus hit as int
+        set total to total plus hit as int
+        run report with (hero's name), hit
+    end
+
+    if dragon's hp is_greater_than 0 then
+        set seed to run next_seed with seed as int
+        set luck to run roll with seed, 10 as int
+        set hit to run damage_for with (dragon's attack), luck as int
+        set hero's hp to hero's hp minus hit as int
+        run report with (dragon's name), hit
+    end
+
+    set fighting to hero's hp is_greater_than 0 and dragon's hp is_greater_than 0 as bool
+end
+
+print with "--- result"
+if hero's hp is_greater_than 0 then
+    print with "Ada wins with health"
+    print with hero's hp
+otherwise
+    print with "The dragon wins with health"
+    print with dragon's hp
+end
+
+print with "turns, damage dealt, and their greatest common divisor"
+print with turns
+print with total
+print with run gcd with turns, total
