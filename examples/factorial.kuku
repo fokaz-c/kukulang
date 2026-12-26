@@ -1,0 +1,15 @@
+-- Recursion: factorials from 1 to 5
+
+define Task factorial with n(int) returning int
+    if n is_less_than 2 then
+        give_back 1
+    otherwise
+        give_back n times run factorial with (n minus 1)
+    end
+end
+
+set i to 1 as int
+as_long_as i is_less_than 6 repeat
+    print with run factorial with i
+    set i to i plus 1 as int
+end

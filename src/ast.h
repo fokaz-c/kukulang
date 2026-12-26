@@ -27,13 +27,14 @@ typedef enum {
 	NODE_FIELD_ACCESS, /* user's name               */
 	NODE_ASSIGN,       /* set user's name to ...    */
 	NODE_BIN_OP,       /* a plus b                  */
-	NODE_UNARY_OP,     /* not x                     */
+	NODE_UNARY_OP,     /* not x, -x                 */
 	NODE_IDENT,        /* variable reference        */
 	NODE_INT_LIT,
 	NODE_FLOAT_LIT,
 	NODE_TEXT_LIT,
 	NODE_CHAR_LIT,
-	NODE_BOOL_LIT
+	NODE_BOOL_LIT,
+	NODE_NEW           /* new Human                 */
 } NodeType_t;
 
 typedef struct AstNode AstNode;
@@ -42,6 +43,7 @@ struct AstNode {
 	NodeType_t type;
 	KukuType_t ktype;
 	int        line;
+	int        declares; /* sema: this set/input creates the variable */
 
 	union {
 		/* NODE_INT_LIT */
@@ -50,7 +52,7 @@ struct AstNode {
 		/* NODE_FLOAT_LIT */
 		double float_val;
 
-		/* NODE_TEXT_LIT, NODE_IDENT */
+		/* NODE_TEXT_LIT, NODE_IDENT, NODE_NEW (struct name) */
 		char *str_val;
 
 		/* NODE_CHAR_LIT */
@@ -59,7 +61,10 @@ struct AstNode {
 		/* NODE_BOOL_LIT */
 		int bool_val;
 
-		/* NODE_BIN_OP, NODE_UNARY_OP */
+		/*
+		 * NODE_BIN_OP, NODE_UNARY_OP
+		 * unary ops ("not", "neg") keep their operand in right
+		 */
 		struct {
 			char    *op;
 			AstNode *left;
@@ -71,6 +76,7 @@ struct AstNode {
 			char      *name;
 			KukuType_t annotation;
 			AstNode   *value;
+			char      *struct_name; /* set if KUKU_STRUCT */
 		} var_decl;
 
 		/* NODE_PRINT */
@@ -137,6 +143,7 @@ struct AstNode {
 			char    *field;
 			AstNode *value; /* NULL for field access, set for assign
 			                 */
+			KukuType_t annotation; /* NODE_ASSIGN only */
 		} field;
 	};
 };

@@ -1,0 +1,20 @@
+-- Booleans and early return: primes below 30
+
+define Task is_prime with n(int) returning bool
+    set d to 2 as int
+    as_long_as d times d is_less_than n plus 1 repeat
+        if n divided_by d times d is n then
+            give_back false
+        end
+        set d to d plus 1 as int
+    end
+    give_back true
+end
+
+set n to 2 as int
+as_long_as n is_less_than 30 repeat
+    if run is_prime with n then
+        print with n
+    end
+    set n to n plus 1 as int
+end

@@ -25,7 +25,8 @@ void token_free(Token *t) {
 
 static char *read_word(Lexer *l) {
 	uint64_t start = l->pos;
-	while (isalnum(l->source[l->pos]) || l->source[l->pos] == '_')
+	while (isalnum((unsigned char)l->source[l->pos]) ||
+	       l->source[l->pos] == '_')
 		l->pos++;
 	uint64_t len = l->pos - start;
 	char    *buf = malloc(len + 1);
@@ -83,6 +84,8 @@ static Token_t match_keyword(const char *w) {
 		return TOK_TIMES;
 	if (strcmp(w, "divided_by") == 0)
 		return TOK_DIVIDED_BY;
+	if (strcmp(w, "modulo") == 0)
+		return TOK_MODULO;
 	if (strcmp(w, "is_not") == 0)
 		return TOK_IS_NOT;
 	if (strcmp(w, "is_greater_than") == 0)
@@ -114,27 +117,49 @@ static Token_t match_keyword(const char *w) {
 	return TOK_IDENT;
 }
 
+/* TOK_UNKNOWN remembers the character it choked on for error messages */
+static void make_unknown(Token *t, char c, uint64_t line) {
+	char *buf = malloc(2);
+	buf[0]    = c;
+	buf[1]    = '\0';
+	make_token(t, TOK_UNKNOWN, buf, line);
+}
+
+/* LF, or a CR that is not the first half of a CRLF */
+static int ends_line(const char *s) {
+	return *s == '\n' || (*s == '\r' && s[1] != '\n');
+}
+
+/* skip whitespace and comments; a line ends at LF, CRLF or a lone CR */
+static void skip_blank(Lexer *l) {
+	for (;;) {
+		char c = l->source[l->pos];
+		if (c == ' ' || c == '\t') {
+			l->pos++;
+		} else if (ends_line(l->source + l->pos)) {
+			l->line++;
+			l->pos++;
+		} else if (c == '\r') {
+			l->pos++; /* the LF of a CRLF counts the line */
+		} else if (c == '-' && l->source[l->pos + 1] == '-') {
+			while (l->source[l->pos] != '\n' &&
+			       l->source[l->pos] != '\r' &&
+			       l->source[l->pos] != '\0')
+				l->pos++;
+		} else {
+			return;
+		}
+	}
+}
+
 Token lexer_next(Lexer *l) {
 	Token t;
 
-	/* skip whitespace */
-	while (l->source[l->pos] == ' ' || l->source[l->pos] == '\t' ||
-	       l->source[l->pos] == '\r' || l->source[l->pos] == '\n') {
-		if (l->source[l->pos] == '\n')
-			l->line++;
-		l->pos++;
-	}
+	skip_blank(l);
 
 	if (l->source[l->pos] == '\0') {
 		make_token(&t, TOK_EOF, NULL, l->line);
 		return t;
-	}
-
-	/* skip comments */
-	if (l->source[l->pos] == '-' && l->source[l->pos + 1] == '-') {
-		while (l->source[l->pos] != '\n' && l->source[l->pos] != '\0')
-			l->pos++;
-		return lexer_next(l);
 	}
 
 	switch (l->source[l->pos]) {
@@ -150,10 +175,15 @@ Token lexer_next(Lexer *l) {
 		l->pos++;
 		make_token(&t, TOK_COMMA, NULL, l->line);
 		return t;
+	case '-': /* "--" was already taken as a comment */
+		l->pos++;
+		make_token(&t, TOK_NEG, NULL, l->line);
+		return t;
 	}
 
-	/* 's — possessive field access */
-	if (l->source[l->pos] == '\'' && l->source[l->pos + 1] == 's') {
+	/* 's — possessive field access, unless it is the char literal 's' */
+	if (l->source[l->pos] == '\'' && l->source[l->pos + 1] == 's' &&
+	    l->source[l->pos + 2] != '\'') {
 		l->pos += 2;
 		make_token(&t, TOK_APOSTROPHE_S, NULL, l->line);
 		return t;
@@ -163,37 +193,53 @@ Token lexer_next(Lexer *l) {
 	if (l->source[l->pos] == '"') {
 		l->pos++;
 		uint64_t start = l->pos;
-		while (l->source[l->pos] != '"' && l->source[l->pos] != '\0')
+		uint64_t line  = l->line;
+		while (l->source[l->pos] != '"' && l->source[l->pos] != '\0') {
+			if (ends_line(l->source + l->pos))
+				l->line++;
 			l->pos++;
+		}
 		uint64_t len = l->pos - start;
 		char    *buf = malloc(len + 1);
 		memcpy(buf, l->source + start, len);
 		buf[len] = '\0';
+		if (l->source[l->pos] != '"') { /* unterminated */
+			free(buf);
+			make_unknown(&t, '"', line);
+			return t;
+		}
 		l->pos++; /* skip closing " */
-		make_token(&t, TOK_TEXT_LIT, buf, l->line);
+		make_token(&t, TOK_TEXT_LIT, buf, line);
 		return t;
 	}
 
 	/* char literal */
 	if (l->source[l->pos] == '\'') {
 		l->pos++;
+		if (l->source[l->pos] == '\0' || l->source[l->pos + 1] != '\'') {
+			make_unknown(&t, '\'', l->line);
+			return t;
+		}
+		uint64_t line = l->line;
+		if (ends_line(l->source + l->pos))
+			l->line++;
 		char *buf = malloc(2);
 		buf[0]    = l->source[l->pos++];
 		buf[1]    = '\0';
 		l->pos++; /* skip closing ' */
-		make_token(&t, TOK_CHAR_LIT, buf, l->line);
+		make_token(&t, TOK_CHAR_LIT, buf, line);
 		return t;
 	}
 
 	/* number literals */
-	if (isdigit(l->source[l->pos])) {
+	if (isdigit((unsigned char)l->source[l->pos])) {
 		uint64_t start = l->pos;
-		while (isdigit(l->source[l->pos]))
+		while (isdigit((unsigned char)l->source[l->pos]))
 			l->pos++;
 		int is_float = (l->source[l->pos] == '.');
 		if (is_float) {
 			l->pos++;
-			while (isdigit(l->source[l->pos]))
+			while (isdigit((unsigned char)l->source[l->pos]))
 				l->pos++;
 		}
 		uint64_t len = l->pos - start;
@@ -206,7 +252,8 @@ Token lexer_next(Lexer *l) {
 	}
 
 	/* keywords and identifiers */
-	if (isalpha(l->source[l->pos]) || l->source[l->pos] == '_') {
+	if (isalpha((unsigned char)l->source[l->pos]) ||
+	    l->source[l->pos] == '_') {
 		char   *word = read_word(l);
 		Token_t type = match_keyword(word);
 		if (type == TOK_IDENT || type == TOK_BOOL_LIT)
@@ -219,7 +266,6 @@ Token lexer_next(Lexer *l) {
 	}
 
 	/* unrecognized character */
-	l->pos++;
-	make_token(&t, TOK_UNKNOWN, NULL, l->line);
+	make_unknown(&t, l->source[l->pos++], l->line);
 	return t;
 }

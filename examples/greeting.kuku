@@ -1,0 +1,16 @@
+-- Reading input
+
+print with "What is your name?"
+input into name as text
+
+print with "How old are you?"
+input into age as int
+
+print with "Hello,"
+print with name
+
+if age is_less_than 18 then
+    print with "You are a minor."
+otherwise
+    print with "You are an adult."
+end

@@ -1,0 +1,14 @@
+set i to 1 as int
+as_long_as i is_less_than 16 repeat
+    if i modulo 15 is 0 then
+        print with "FizzBuzz"
+    otherwise if i modulo 3 is 0 then
+        print with "Fizz"
+    otherwise if i modulo 5 is 0 then
+        print with "Buzz"
+    otherwise
+        print with i
+    end
+
+    set i to i plus 1 as int
+end

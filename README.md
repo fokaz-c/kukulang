@@ -1,6 +1,6 @@
 # KukuLang
 
-A C rewrite of [KukuLang](https://github.com/kuchuk-borom-debbarma/KukuLang-v2) that compiles to LLVM IR.
+A C rewrite of [KukuLang](https://github.com/kuchuk-borom-debbarma/KukuLang-v2) that compiles to C.
 Adds strong typing and mandatory type annotations to the original natural English syntax.
 
 ```
@@ -11,25 +11,34 @@ print with name
 
 ## Requirements
 
-- `clang` 14+
-- `llvm` tools
-- `cmake` 3.20+
+- A C11 compiler, such as `gcc` or `clang`
+- `cmake` 3.25+
+- `ninja`
 
 ## Build
 
+Each workflow configures,
+builds and runs the tests:
+
 ```bash
-mkdir build && cd build
-cmake ..
-cmake --build .
+cmake --workflow --preset debug     # output in build/debug
+cmake --workflow --preset release   # output in build/release
 ```
 
 ## Usage
 
 ```bash
-./kukuc hello.kuku -o hello.ll
-clang hello.ll runtime/runtime.c -o hello
+./build/release/kukuc examples/hello-world.kuku -o hello.c
+cc hello.c runtime/runtime.c -Iruntime -o hello
 ./hello
 ```
+
+`kukuc` refuses `-o` when it names the input file, including through a link.
+It cannot protect against shell redirection: `kukuc a.kuku > a.kuku` empties
+the source before `kukuc` starts.
+
+`cmake --install` puts `runtime.h` and `runtime.c` in
+`<prefix>/share/kukuc/runtime`; use that directory in place of `runtime/`.
 
 ## Docs
 

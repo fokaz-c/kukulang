@@ -1,0 +1,17 @@
+input into name as text
+input into age as int
+input into age as int
+input into f as float
+input into ok as bool
+input into c as char
+
+define Human with name(text), age(int)
+set u to new Human as Human
+print with u's name
+print with u's age
+set u's name to name as text
+print with u's name
+print with age plus 1
+print with f
+print with ok
+print with c

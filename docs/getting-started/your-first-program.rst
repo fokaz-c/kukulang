@@ -8,9 +8,11 @@ Create a file called ``hello.kuku``::
 
 Compile and run it::
 
-    ./kukuc hello.kuku -o hello.ll
-    clang hello.ll runtime/runtime.c -o hello
+    ./kukuc hello.kuku -o hello.c
+    cc hello.c runtime/runtime.c -Iruntime -o hello
     ./hello
+
+``kukuc`` translates the program to C, and your C compiler builds the executable. ``-Iruntime`` tells it where to find ``runtime.h``.
 
 You should see::
 

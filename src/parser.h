@@ -15,4 +15,7 @@ void   parser_free(Parser *p);
 
 AstNode *parse_program(Parser *p);
 
+/* free a node and everything it owns; NULL is allowed */
+void ast_free(AstNode *n);
+
 #endif

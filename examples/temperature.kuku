@@ -1,0 +1,11 @@
+-- Floats: Celsius to Fahrenheit. Ints and floats never mix.
+
+define Task to_fahrenheit with celsius(float) returning float
+    give_back celsius times 9.0 divided_by 5.0 plus 32.0
+end
+
+set c to 0.0 as float
+as_long_as c is_less_than 101.0 repeat
+    print with run to_fahrenheit with c
+    set c to c plus 25.0 as float
+end

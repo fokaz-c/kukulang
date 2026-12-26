@@ -1,0 +1,10 @@
+-- Defining and using a struct
+
+define Human with name(text), age(int)
+
+set user to new Human as Human
+set user's name to "Alice" as text
+set user's age to 30 as int
+
+print with user's name
+print with user's age
