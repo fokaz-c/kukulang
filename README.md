@@ -11,16 +11,18 @@ print with name
 
 ## Requirements
 
-- `clang` 14+
-- `llvm` tools
-- `cmake` 3.20+
+- A C11 compiler, such as `gcc` or `clang`
+- `cmake` 3.25+
+- `ninja`
 
 ## Build
 
+Each workflow configures,
+builds and runs the tests:
+
 ```bash
-mkdir build && cd build
-cmake ..
-cmake --build .
+cmake --workflow --preset debug     # output in build/debug
+cmake --workflow --preset release   # output in build/release
 ```
 
 ## Usage
