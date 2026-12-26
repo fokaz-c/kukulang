@@ -154,7 +154,20 @@ static void test_many_comments(void) {
 	free(src);
 }
 
+static void test_cr_inside_literals(void) {
+	Lexer l = lexer_init("\"a\rb\r\nc\" '\r' x");
+	Token a = lexer_next(&l);
+	Token b = lexer_next(&l);
+	Token c = lexer_next(&l);
+	CHECK(b.line == 3);
+	CHECK(c.line == 4);
+	token_free(&a);
+	token_free(&b);
+	token_free(&c);
+}
+
 int main(void) {
+	test_cr_inside_literals();
 	test_cr_line_endings();
 	test_many_comments();
 	test_char_s_and_possessive();

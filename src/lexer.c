@@ -125,14 +125,18 @@ static void make_unknown(Token *t, char c, uint64_t line) {
 	make_token(t, TOK_UNKNOWN, buf, line);
 }
 
+/* LF, or a CR that is not the first half of a CRLF */
+static int ends_line(const char *s) {
+	return *s == '\n' || (*s == '\r' && s[1] != '\n');
+}
+
 /* skip whitespace and comments; a line ends at LF, CRLF or a lone CR */
 static void skip_blank(Lexer *l) {
 	for (;;) {
 		char c = l->source[l->pos];
 		if (c == ' ' || c == '\t') {
 			l->pos++;
-		} else if (c == '\n' ||
-		           (c == '\r' && l->source[l->pos + 1] != '\n')) {
+		} else if (ends_line(l->source + l->pos)) {
 			l->line++;
 			l->pos++;
 		} else if (c == '\r') {
@@ -191,7 +195,7 @@ Token lexer_next(Lexer *l) {
 		uint64_t start = l->pos;
 		uint64_t line  = l->line;
 		while (l->source[l->pos] != '"' && l->source[l->pos] != '\0') {
-			if (l->source[l->pos] == '\n')
+			if (ends_line(l->source + l->pos))
 				l->line++;
 			l->pos++;
 		}
@@ -217,7 +221,7 @@ Token lexer_next(Lexer *l) {
 			return t;
 		}
 		uint64_t line = l->line;
-		if (l->source[l->pos] == '\n')
+		if (ends_line(l->source + l->pos))
 			l->line++;
 		char *buf = malloc(2);
 		buf[0]    = l->source[l->pos++];
