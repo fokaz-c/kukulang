@@ -1,4 +1,5 @@
 #include "codegen.h"
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -265,7 +266,11 @@ static int value(Gen *g, const AstNode *n) {
 	id = new_temp(g, n->ktype);
 	switch (n->type) {
 	case NODE_INT_LIT:
-		fprintf(g->out, "%lldLL", n->int_val);
+		/* C has no literal for the minimum value */
+		if (n->int_val == LLONG_MIN)
+			fprintf(g->out, "-%lldLL - 1", LLONG_MAX);
+		else
+			fprintf(g->out, "%lldLL", n->int_val);
 		break;
 	case NODE_FLOAT_LIT:
 		/* a literal too large for a double parses as infinity */

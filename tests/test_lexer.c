@@ -1,5 +1,6 @@
 #include "lexer.h"
 #include "test.h"
+#include <stdlib.h>
 
 /* assert the token stream for src matches types[], then EOF */
 static void expect_tokens(const char *src, const Token_t *types, int n) {
@@ -128,7 +129,34 @@ static void test_lines_inside_literals(void) {
 	token_free(&b);
 }
 
+static void test_cr_line_endings(void) {
+	Lexer l = lexer_init("a\rb\r\nc -- note\rd");
+	for (uint64_t line = 1; line <= 4; line++) {
+		Token t = lexer_next(&l);
+		CHECK(t.type == TOK_IDENT);
+		CHECK(t.line == line);
+		token_free(&t);
+	}
+}
+
+/* enough consecutive comments to overflow the stack if skipping recurses */
+static void test_many_comments(void) {
+	size_t n   = 2000000;
+	char  *src = malloc(n * 3 + 1);
+	for (size_t i = 0; i < n; i++)
+		memcpy(src + i * 3, "--\n", 3);
+	src[n * 3] = '\0';
+	Lexer l = lexer_init(src);
+	Token t = lexer_next(&l);
+	CHECK(t.type == TOK_EOF);
+	CHECK(t.line == n + 1);
+	token_free(&t);
+	free(src);
+}
+
 int main(void) {
+	test_cr_line_endings();
+	test_many_comments();
 	test_char_s_and_possessive();
 	test_modulo_and_negation();
 	test_lines_inside_literals();

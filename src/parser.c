@@ -2,6 +2,8 @@
 #include "parser.h"
 #include "lexer.h"
 #include <ctype.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -361,7 +363,15 @@ static AstNode *parse_primary(Parser *p) {
 	switch (p->current.type) {
 	case TOK_INT_LIT: {
 		left          = ast_new(NODE_INT_LIT, line);
+		errno         = 0;
 		left->int_val = strtoll(p->current.val, NULL, 10);
+		if (errno == ERANGE) {
+			fprintf(stderr,
+			        "line %lu: integer literal '%s' is out of "
+			        "range\n",
+			        p->current.line, p->current.val);
+			exit(1);
+		}
 		advance(p);
 		break;
 	}
@@ -405,6 +415,14 @@ static AstNode *parse_primary(Parser *p) {
 	}
 	case TOK_NEG: {
 		advance(p);
+		/* this magnitude only fits in an int once it is negative */
+		if (p->current.type == TOK_INT_LIT &&
+		    strcmp(p->current.val, "9223372036854775808") == 0) {
+			left          = ast_new(NODE_INT_LIT, line);
+			left->int_val = LLONG_MIN;
+			advance(p);
+			return left;
+		}
 		/* `not` would swallow operators that - binds tighter than */
 		if (p->current.type == TOK_NOT)
 			syntax_error(p, "a value after '-'");

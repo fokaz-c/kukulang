@@ -31,6 +31,15 @@ Built-in Types
 
 A ``char`` literal is one character between single quotes, such as ``'A'`` or ``'s'``.
 
+Literal Limits
+--------------
+
+An ``int`` is 64 bits, from ``-9223372036854775808`` to
+``9223372036854775807``. A literal outside that range is a compile-time error.
+
+A ``char`` is a single byte, so non-ASCII characters such as ``é`` do not fit.
+Character and text literals have no escape sequences: ``'\n'`` is an error.
+
 Struct Types
 ------------
 
