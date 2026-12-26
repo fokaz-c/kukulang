@@ -18,11 +18,11 @@ define Task fact with n(int) returning int
     if n is_less_than 2 then
         give_back 1
     otherwise
-        give_back n times run fact with n minus 1
+        give_back n times run fact with (n minus 1)
     end
 end
 
-set while to run say with 1 plus run say with 2 as int
+set while to (run say with 1) plus (run say with 2) as int
 print with while
 run pair with 3, run say with 4
 

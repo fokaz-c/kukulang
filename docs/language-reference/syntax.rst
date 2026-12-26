@@ -73,7 +73,7 @@ Tasks can accept parameters and return values::
 
     set result to run add with 3, 5 as int
 
-Call a task with ``run``. The arguments follow ``with``, separated by commas. When one call is an argument of another, use parentheses to show where its arguments end::
+Call a task with ``run``. The arguments follow ``with``, separated by commas. Each one is a single value, so put parentheses around expressions such as ``(n minus 1)``. When one call is an argument of another, use parentheses to show where its arguments end::
 
     set total to run add with (run add with 1, 2), 3 as int
 

@@ -116,8 +116,13 @@ Use parentheses to change the grouping::
 
     set n to (2 plus 3) times 4 as int
 
-They also mark where the arguments of a task call end. Without them, a call inside an argument list takes all the arguments that follow it::
+Each argument of a task call is a single value: a literal, a variable, a field, a call, or a negated value. Anything longer needs parentheses, and so does a call with arguments that is used with an operator::
+
+    run countdown with (n minus 1)
+    set r to (run add with 1, 2) plus 3 as int
+
+Writing ``run countdown with n minus 1`` is a compile-time error.
+
+A call inside an argument list takes the values that follow it, so parentheses show where its arguments end::
 
     run pair with (run say with 2), 4
-
-Here ``say`` gets ``2`` and ``pair`` gets two arguments. Without the parentheses, ``say`` would get both ``2`` and ``4``.

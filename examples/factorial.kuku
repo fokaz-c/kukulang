@@ -4,7 +4,7 @@ define Task factorial with n(int) returning int
     if n is_less_than 2 then
         give_back 1
     otherwise
-        give_back n times run factorial with n minus 1
+        give_back n times run factorial with (n minus 1)
     end
 end
 

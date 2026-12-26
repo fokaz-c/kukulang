@@ -15,7 +15,7 @@ define Task countdown with n(int) returning nothing
         give_back
     otherwise
         print with n
-        run countdown with n minus 1
+        run countdown with (n minus 1)
     end
 end
 

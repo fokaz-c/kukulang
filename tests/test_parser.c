@@ -464,6 +464,33 @@ static void test_integer_limits(void) {
 	CHECK(parse_status("print with 99999999999999999999\n") == 1);
 }
 
+/* a task argument is a single value; anything longer needs parentheses */
+static void test_call_arguments(void) {
+	Parser   p;
+	AstNode *prog = parse(&p, "set r to (run f with (n minus 1)) plus 2 as int\n"
+	                          "run g with -n, not b, u's age, run h\n");
+	AstNode *e    = prog->task_def.body[0]->var_decl.value;
+	CHECK(e->type == NODE_BIN_OP);
+	CHECK(e->bin_op.left->type == NODE_TASK_CALL);
+	CHECK(e->bin_op.left->task_call.args[0]->type == NODE_BIN_OP);
+	CHECK(prog->task_def.body[1]->task_call.arg_count == 4);
+	ast_free(prog);
+	parser_free(&p);
+
+	CHECK(parse_status("run f with n minus 1\n") == 1);
+	CHECK(parse_status("set r to run f with n plus 2 as int\n") == 1);
+	CHECK(parse_status("if run f with x is true then print with 1 end\n") == 1);
+	CHECK(parse_status("run f with a, b times 2\n") == 1);
+	CHECK(parse_status("run f with not a and b\n") == 1);
+}
+
+static void test_float_range(void) {
+	char src[512] = "print with 1";
+	memset(src + strlen(src), '0', 400);
+	strcat(src, ".0\n");
+	CHECK(parse_status(src) == 1);
+}
+
 int main(void) {
 	test_bare_give_back();
 	test_parentheses();
@@ -479,6 +506,8 @@ int main(void) {
 	test_precedence();
 	test_unary_not();
 	test_struct_def();
+	test_call_arguments();
+	test_float_range();
 	test_integer_limits();
 	test_associativity_and_levels();
 	test_new_struct();

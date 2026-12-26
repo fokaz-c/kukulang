@@ -4,6 +4,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,6 +24,7 @@ static AstNode   *parse_if(Parser *p);
 static AstNode   *parse_loop(Parser *p);
 static AstNode   *parse_define(Parser *p);
 static AstNode   *parse_task_call(Parser *p);
+static AstNode   *parse_argument(Parser *p);
 static AstNode   *parse_give_back(Parser *p);
 static KukuType_t parse_type(Parser *p);
 static AstNode  **parse_body(Parser *p, int *count);
@@ -378,7 +380,12 @@ static AstNode *parse_primary(Parser *p) {
 	case TOK_FLOAT_LIT: {
 		left            = ast_new(NODE_FLOAT_LIT, line);
 		left->float_val = strtod(p->current.val, NULL);
-		;
+		if (!isfinite(left->float_val)) {
+			fprintf(stderr,
+			        "line %lu: float literal is out of range\n",
+			        p->current.line);
+			exit(1);
+		}
 		advance(p);
 		break;
 	}
@@ -687,6 +694,18 @@ static AstNode *parse_define(Parser *p) {
 	return node;
 }
 
+/* one value; `not` applies to one value too */
+static AstNode *parse_argument(Parser *p) {
+	if (p->current.type != TOK_NOT)
+		return parse_primary(p);
+
+	AstNode *node   = ast_new(NODE_UNARY_OP, (int)p->current.line);
+	node->bin_op.op = strdup("not");
+	advance(p);
+	node->bin_op.right = parse_argument(p);
+	return node;
+}
+
 /* parse_task_call — called after run is consumed, name [with args] */
 static AstNode *parse_task_call(Parser *p) {
 	int      line        = (int)p->current.line;
@@ -707,8 +726,17 @@ static AstNode *parse_task_call(Parser *p) {
 				                cap * sizeof(AstNode *));
 			}
 			node->task_call.args[node->task_call.arg_count++] =
-			        parse_expr(p);
+			        parse_argument(p);
 		} while (p->current.type == TOK_COMMA && (advance(p), 1));
+
+		/* reject rather than guess what the operator applies to */
+		if (precedence(p->current.type)) {
+			fprintf(stderr,
+			        "line %lu: put parentheses around the argument "
+			        "or around the call\n",
+			        p->current.line);
+			exit(1);
+		}
 	}
 	return node;
 }
