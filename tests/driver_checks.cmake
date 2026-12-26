@@ -3,18 +3,27 @@
 file(REMOVE_RECURSE ${WORK})
 file(MAKE_DIRECTORY ${WORK})
 
-# -o must never overwrite the input, however its path is spelled
+# -o must never overwrite the input, however the two paths reach it
 set(source "print with 1\n")
 file(WRITE ${WORK}/in.kuku "${source}")
-file(CREATE_LINK ${WORK}/in.kuku ${WORK}/link.c SYMBOLIC)
-foreach(out in.kuku ./in.kuku ${WORK}/in.kuku link.c)
-    execute_process(COMMAND ${KUKUC} in.kuku -o ${out}
+file(CREATE_LINK ${WORK}/in.kuku ${WORK}/soft.c SYMBOLIC)
+file(CREATE_LINK ${WORK}/in.kuku ${WORK}/hard.kuku) # a hard link
+
+function(expect_refused input output)
+    execute_process(COMMAND ${KUKUC} ${input} -o ${output}
         WORKING_DIRECTORY ${WORK} RESULT_VARIABLE rc ERROR_QUIET)
     file(READ ${WORK}/in.kuku now)
-    if(rc EQUAL 0 OR NOT now STREQUAL source)
-        message(FATAL_ERROR "-o ${out} did not protect the input")
+    if(NOT rc EQUAL 2 OR NOT now STREQUAL source)
+        message(FATAL_ERROR "${input} -o ${output}: exit ${rc}, not refused")
     endif()
-endforeach()
+endfunction()
+
+expect_refused(in.kuku in.kuku)
+expect_refused(in.kuku ./in.kuku)
+expect_refused(in.kuku ${WORK}/in.kuku)
+expect_refused(in.kuku soft.c)
+expect_refused(in.kuku hard.kuku)
+expect_refused(hard.kuku in.kuku)
 
 # a long "otherwise if" chain must not nest in the C (clang stops at 256)
 set(chain "set n to 399 as int\nif n is 0 then\n    print with 0\n")

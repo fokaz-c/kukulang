@@ -33,6 +33,10 @@ cc hello.c runtime/runtime.c -Iruntime -o hello
 ./hello
 ```
 
+`kukuc` refuses `-o` when it names the input file, including through a link.
+It cannot protect against shell redirection: `kukuc a.kuku > a.kuku` empties
+the source before `kukuc` starts.
+
 `cmake --install` puts `runtime.h` and `runtime.c` in
 `<prefix>/share/kukuc/runtime`; use that directory in place of `runtime/`.
 
