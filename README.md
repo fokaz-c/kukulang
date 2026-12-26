@@ -1,6 +1,6 @@
 # KukuLang
 
-A C rewrite of [KukuLang](https://github.com/kuchuk-borom-debbarma/KukuLang-v2) that compiles to LLVM IR.
+A C rewrite of [KukuLang](https://github.com/kuchuk-borom-debbarma/KukuLang-v2) that compiles to C.
 Adds strong typing and mandatory type annotations to the original natural English syntax.
 
 ```
@@ -29,7 +29,7 @@ cmake --workflow --preset release   # output in build/release
 
 ```bash
 ./build/release/kukuc examples/hello-world.kuku -o hello.c
-clang hello.c runtime/runtime.c -Iruntime -o hello
+cc hello.c runtime/runtime.c -Iruntime -o hello
 ./hello
 ```
 

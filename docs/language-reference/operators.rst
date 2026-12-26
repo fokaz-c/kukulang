@@ -1,7 +1,7 @@
 Operators
 =========
 
-KukuLang uses English words for all operators. There are no symbols like ``+``, ``-``, or ``==``.
+KukuLang uses English words for its binary operators: there is no ``+``, ``-`` or ``==`` between two values. The only symbols in expressions are the negation sign ``-`` and parentheses.
 
 Arithmetic Operators
 --------------------
@@ -25,11 +25,29 @@ Arithmetic Operators
    * - ``divided_by``
      - Division
      - ``set half to total divided_by 2 as int``
+   * - ``modulo``
+     - Remainder of a division (``int`` only)
+     - ``set rest to total modulo 2 as int``
+
+Both sides of an arithmetic operator must have the same type, either ``int`` or ``float``. ``modulo`` accepts only ``int``. Integer arithmetic wraps around on overflow.
+
+Dividing an ``int`` by zero stops the program with ``kuku runtime error: division by zero`` and exit status 1. ``modulo`` by zero does the same with ``kuku runtime error: modulo by zero``.
+
+Negation
+--------
+
+Put ``-`` in front of an ``int`` or ``float`` to negate it::
+
+    set a to -5 as int
+    set b to -a as int
+    set c to -(a plus b) as int
+
+``--`` always starts a comment, so write ``-(-a)`` to negate twice.
 
 Comparison Operators
 --------------------
 
-Used in ``if`` and ``as_long_as`` conditions.
+A comparison produces a ``bool``. Both sides must have the same type. ``is`` and ``is_not`` work on every type except structs; ``is_greater_than`` and ``is_less_than`` work on ``int``, ``float`` and ``char``.
 
 .. list-table::
    :widths: 30 70
@@ -73,3 +91,33 @@ Example::
     if score is_greater_than 0 and score is_less_than 100 then
         print with "valid score"
     end
+
+``and``, ``or`` and ``not`` work on ``bool`` values. ``and`` and ``or`` evaluate the right side only when it can change the result.
+
+Precedence
+----------
+
+From loosest to tightest:
+
+#. ``or``
+#. ``and``
+#. ``not``
+#. ``is``, ``is_not``, ``is_greater_than``, ``is_less_than``
+#. ``plus``, ``minus``
+#. ``times``, ``divided_by``, ``modulo``
+#. negation (``-``)
+
+Binary operators on the same level group from left to right. ``not a is b`` means ``not (a is b)``.
+
+Parentheses
+-----------
+
+Use parentheses to change the grouping::
+
+    set n to (2 plus 3) times 4 as int
+
+They also mark where the arguments of a task call end. Without them, a call inside an argument list takes all the arguments that follow it::
+
+    run pair with (run say with 2), 4
+
+Here ``say`` gets ``2`` and ``pair`` gets two arguments. Without the parentheses, ``say`` would get both ``2`` and ``4``.

@@ -18,6 +18,8 @@ Variables are declared with ``set``, assigned with ``to``, and annotated with ``
     set name to "Alice" as text
     set is_done to false as bool
 
+``set`` on an existing variable assigns a new value, which must have the variable's type.
+
 Every ``set`` statement requires an ``as type`` annotation. There are no exceptions.
 
 Input
@@ -70,3 +72,9 @@ Tasks can accept parameters and return values::
     end
 
     set result to run add with 3, 5 as int
+
+Call a task with ``run``. The arguments follow ``with``, separated by commas. When one call is an argument of another, use parentheses to show where its arguments end::
+
+    set total to run add with (run add with 1, 2), 3 as int
+
+A task sees only its parameters and its own variables, not the variables at the top level. ``define`` is only allowed at the top level.

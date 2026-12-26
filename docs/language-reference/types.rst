@@ -29,6 +29,8 @@ Built-in Types
      - A decimal number
      - ``set pi to 3.14 as float``
 
+A ``char`` literal is one character between single quotes, such as ``'A'`` or ``'s'``.
+
 Struct Types
 ------------
 
@@ -53,4 +55,4 @@ Assigning a value of the wrong type is a compile-time error::
 No Implicit Conversions
 -----------------------
 
-KukuLang never converts types automatically. If you need to change a type, you must do so explicitly (see the standard library for conversion utilities).
+KukuLang never converts types automatically, so ``int`` and ``float`` values cannot be mixed. Conversion utilities are planned for the standard library.
