@@ -4,29 +4,10 @@
 #include <stdbool.h>
 
 /*
- * Type mapping and the LLVM declarations codegen must emit:
+ * Support functions for the C that kukuc generates.
  *
- *   int   -> long long      -> i64
- *   float -> double         -> double
- *   text  -> const char *   -> ptr   (NUL-terminated)
- *   bool  -> bool           -> i1 zeroext
- *   char  -> unsigned char  -> i8 zeroext
- *
- * The zeroext attributes are part of the ABI: do not omit them.
- *
- *   declare void @kuku_print_int(i64)
- *   declare void @kuku_print_float(double)
- *   declare void @kuku_print_text(ptr)
- *   declare void @kuku_print_bool(i1 zeroext)
- *   declare void @kuku_print_char(i8 zeroext)
- *
- *   declare i64 @kuku_input_int()
- *   declare double @kuku_input_float()
- *   declare ptr @kuku_input_text()
- *   declare zeroext i1 @kuku_input_bool()
- *   declare zeroext i8 @kuku_input_char()
- *
- *   declare zeroext i1 @kuku_text_eq(ptr, ptr)
+ * Type mapping: int -> long long, float -> double, text -> const char *,
+ * bool -> bool, char -> unsigned char.
  */
 
 /* print with <expr>: writes the value and a newline to stdout. */
@@ -51,7 +32,7 @@ char         *kuku_input_text(void);
 bool          kuku_input_bool(void);
 unsigned char kuku_input_char(void);
 
-/* "is" on two text values; codegen negates it for "is_not". */
+/* "is" on two text values; the generated code negates it for "is_not". */
 bool kuku_text_eq(const char *a, const char *b);
 
 #endif

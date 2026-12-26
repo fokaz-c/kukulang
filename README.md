@@ -33,6 +33,9 @@ cc hello.c runtime/runtime.c -Iruntime -o hello
 ./hello
 ```
 
+`cmake --install` puts `runtime.h` and `runtime.c` in
+`<prefix>/share/kukuc/runtime`; use that directory in place of `runtime/`.
+
 ## Docs
 
 Generate and view docs locally:

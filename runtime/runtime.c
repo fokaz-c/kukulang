@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-_Static_assert(sizeof(long long) == 8, "Kuku int must match LLVM i64");
+_Static_assert(sizeof(long long) == 8, "Kuku int is 64 bits");
 
 static void die(const char *msg) {
 	fflush(stdout);
