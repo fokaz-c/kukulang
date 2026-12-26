@@ -12,3 +12,4 @@ It is a C rewrite of the original `KukuLang <https://github.com/kuchuk-borom-deb
    language-reference/index
    stdlib/index
    examples/index
+   dev-reference/index
