@@ -64,7 +64,22 @@ A hand-written recursive descent parser holding two tokens, ``current`` and ``pe
 Expressions use precedence climbing. ``precedence()`` ranks the binary operators, and ``parse_binary()`` loops while the next one binds tightly enough, which makes them left associative.
 
 - A task argument is a single value. An operator right after the arguments is an error.
-- A syntax error prints a message and calls ``exit(1)``. There is no recovery.
+- ``parse_program()`` reports every syntax error, then returns ``NULL``. ``main`` stops there, so sema and the backend never see a broken tree.
+- Recursion is limited to ``MAX_NESTING`` levels.
+
+Error recovery
+~~~~~~~~~~~~~~
+
+After an error the parser sets ``panic``. While it is set nothing more is reported or consumed, and missing pieces become placeholder nodes. ``synchronize()`` then skips the rest of the line and clears it.
+
+One mistake should give one message:
+
+- A broken ``if``, ``as_long_as`` or ``define Task`` header still parses the body and takes its ``end``.
+- A misspelled keyword on a line with ``then``, ``repeat`` or ``returning`` is treated as a block opener too.
+- Lines that cannot start a statement (``plus ...``, ``as int``) are skipped with the bad line.
+- The end of the file is reported once, however many blocks are open.
+
+These are guesses about what was meant, so a later message can still be a result of an earlier mistake.
 
 The AST
 -------

@@ -78,3 +78,13 @@ Call a task with ``run``. The arguments follow ``with``, separated by commas. Ea
     set total to run add with (run add with 1, 2), 3 as int
 
 A task sees only its parameters and its own variables, not the variables at the top level. ``define`` is only allowed at the top level.
+
+Syntax Errors
+-------------
+
+The compiler reports all the syntax errors it finds, one per line, and writes no output::
+
+    line 1: expected 'to', got number '1'
+    line 3: expected 'with', got number '2'
+
+Type errors are checked only once the syntax is correct. Blocks and expressions can be nested 10000 levels deep.

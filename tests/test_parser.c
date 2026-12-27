@@ -224,10 +224,11 @@ static int parse_status(const char *src) {
 		Parser p;
 		if (!freopen("/dev/null", "w", stderr))
 			_exit(2);
-		AstNode *prog = parse(&p, src);
+		AstNode *prog   = parse(&p, src);
+		int      failed = !prog;
 		ast_free(prog);
 		parser_free(&p);
-		_exit(0);
+		_exit(failed);
 	}
 	int status;
 	if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
@@ -403,28 +404,39 @@ static void test_otherwise_if(void) {
 	CHECK(parse_status("if a then otherwise if b then\n") == 1);
 }
 
-/* check the exit status and the text of a syntax error */
-static void expect_error(const char *src, const char *message) {
-	char  got[256] = "";
-	FILE *f        = tmpfile();
+/* parse src, which must fail, and check everything it printed */
+static void expect_errors(const char *src, const char *messages) {
+	char  got[2048] = "";
+	FILE *f         = tmpfile();
 	fflush(NULL);
 	pid_t pid = fork();
 	if (pid == 0) {
 		Parser p;
+		alarm(10); /* a parser that loops must not hang the tests */
 		if (dup2(fileno(f), STDERR_FILENO) < 0)
 			_exit(2);
-		parse(&p, src);
-		_exit(0);
+		AstNode *prog   = parse(&p, src);
+		int      failed = !prog;
+		ast_free(prog);
+		parser_free(&p);
+		_exit(failed);
 	}
 	int status = 0;
 	CHECK(waitpid(pid, &status, 0) == pid);
 	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 1);
 	rewind(f);
-	if (!fgets(got, sizeof(got), f))
-		got[0] = '\0';
-	got[strcspn(got, "\n")] = '\0';
-	CHECK(strcmp(got, message) == 0);
+	got[fread(got, 1, sizeof(got) - 1, f)] = '\0';
+	if (strcmp(got, messages) != 0)
+		fprintf(stderr, "source:\n%s\ngot:\n%swanted:\n%s", src, got,
+		        messages);
+	CHECK(strcmp(got, messages) == 0);
 	fclose(f);
+}
+
+static void expect_error(const char *src, const char *message) {
+	char line[256];
+	snprintf(line, sizeof(line), "%s\n", message);
+	expect_errors(src, line);
 }
 
 static void test_error_messages(void) {
@@ -491,7 +503,264 @@ static void test_float_range(void) {
 	CHECK(parse_status(src) == 1);
 }
 
+static void test_recovery_reports_every_error(void) {
+	expect_errors("set x 1 as int\n"
+	              "print with 2\n"
+	              "print 3\n"
+	              "input age as int\n"
+	              "set y to 4 as number\n",
+	              "line 1: expected 'to', got number '1'\n"
+	              "line 3: expected 'with', got number '3'\n"
+	              "line 4: expected 'into', got name 'age'\n"
+	              "line 5: expected a type, got name 'number'\n");
+	/* the other messages that used to exit */
+	expect_errors("print with 99999999999999999999\n"
+	              "run f with n minus 1\n"
+	              "print with )\n",
+	              "line 1: integer literal '99999999999999999999' is out "
+	              "of range\n"
+	              "line 2: put parentheses around the argument or around "
+	              "the call\n"
+	              "line 3: expected an expression, got ')'\n");
+}
+
+/* a missing keyword at the end of a line must not eat the next statement */
+static void test_recovery_keeps_next_line(void) {
+	expect_errors("set x to 1\n"
+	              "if true then\n"
+	              "  print 2\n"
+	              "end\n",
+	              "line 2: expected 'as', got 'if'\n"
+	              "line 3: expected 'with', got number '2'\n");
+	expect_errors("print with (1 plus\n"
+	              "set x 2 as int\n",
+	              "line 2: expected an expression, got 'set'\n"
+	              "line 2: expected 'to', got number '2'\n");
+	/* a statement continued over lines is one mistake */
+	expect_errors("set x to 1 2\n"
+	              "  plus 3\n"
+	              "  as int\n",
+	              "line 1: expected 'as', got number '2'\n");
+}
+
+/* a broken header still owns its body and its end */
+static void test_recovery_block_headers(void) {
+	const char *then = "line 2: expected 'then', got 'print'\n"
+	                   "line 4: expected a type, got name 'z'\n";
+	expect_errors("if true\n"
+	              "  print with 1\n"
+	              "end\n"
+	              "set x to 1 as z\n",
+	              then);
+	expect_error("if true print with 1 end\n",
+	             "line 1: expected 'then', got 'print'");
+	expect_error("if x is then\n  print with 1\notherwise\n"
+	             "  print with 2\nend\n",
+	             "line 1: expected an expression, got 'then'");
+	expect_error("if x y then\n  print with 1\nend\n",
+	             "line 1: expected 'then', got name 'y'");
+	expect_error("if x\nthen\n  print with 1\nend\nif y\n  z then\nend\n"
+	             "",
+	             "line 6: expected 'then', got name 'z'");
+	expect_error("if run f with x is true then\n  print with 1\nend\n",
+	             "line 1: put parentheses around the argument or around "
+	             "the call");
+	expect_error("as_long_as x is_not repeat\n  print with 1\nend\n",
+	             "line 1: expected an expression, got 'repeat'");
+	expect_error("define Task f with a int returning int\n"
+	             "  give_back a\nend\n",
+	             "line 1: expected '(', got 'int'");
+	expect_error("define Task f returnin int\n  give_back 1\nend\n",
+	             "line 1: expected 'returning', got name 'returnin'");
+	expect_error("define add returning int\n  give_back 1\nend\n",
+	             "line 1: expected 'with', got 'returning'");
+	expect_error("define task f returning int\n  give_back 1\nend\n",
+	             "line 1: expected 'with', got name 'f'");
+	expect_error("define Human with name text\nprint with 1\n",
+	             "line 1: expected '(', got 'text'");
+}
+
+/* a misspelled keyword must not leave its end behind */
+static void test_recovery_unknown_opener(void) {
+	expect_error("iff x then\n  print with 1\notherwise\n  print with 2\n"
+	             "end\n",
+	             "line 1: expected a statement, got name 'iff'");
+	expect_error("while x repeat\n  print with 1\nend\n",
+	             "line 1: expected a statement, got name 'while'");
+	expect_error("Task f returning nothing\n  give_back\nend\n",
+	             "line 1: expected a statement, got 'Task'");
+	expect_error("if a then\notherwise iff b then\n  print with 1\nend\n",
+	             "line 2: expected a statement, got name 'iff'");
+}
+
+static void test_recovery_broken_task_and_chain(void) {
+	expect_error("define f with a(int) returning int\n"
+	             "  give_back a\nend\n",
+	             "line 1: expected a statement, got 'returning'");
+	expect_error("if a then\n  print with 1\n"
+	             "otherwise b is 0 then\n  print with 2\n"
+	             "otherwise\n  print with 3\nend\n",
+	             "line 3: expected a statement, got name 'b'");
+	/* without a "then" it is only a bad statement in the else body */
+	expect_errors("if a then\notherwise oops\n  print 1\nend\n",
+	              "line 2: expected a statement, got name 'oops'\n"
+	              "line 3: expected 'with', got number '1'\n");
+}
+
+static void test_recovery_end_and_otherwise(void) {
+	expect_errors("end\nprint 1\notherwise if a then\nprint with 1\n",
+	              "line 1: expected a statement, got 'end'\n"
+	              "line 2: expected 'with', got number '1'\n"
+	              "line 3: expected a statement, got 'otherwise'\n");
+	/* one-line blocks keep their end */
+	expect_errors("if a then print 1 end\n"
+	              "if a then set x 1 as int otherwise print 2 end\n",
+	              "line 1: expected 'with', got number '1'\n"
+	              "line 2: expected 'to', got number '1'\n"
+	              "line 2: expected 'with', got number '2'\n");
+	/* keywords used as names do not close anything */
+	expect_errors("if a then\n  set end to 1 as int\n"
+	              "  set otherwise to 1 as int\nend\n",
+	              "line 2: expected a name, got 'end'\n"
+	              "line 3: expected a name, got 'otherwise'\n");
+	/* a stray otherwise leaves the block open */
+	expect_error("as_long_as a repeat\n  print with 1\notherwise\n"
+	             "  print with 2\nend\n",
+	             "line 3: expected 'end', got 'otherwise'");
+	expect_error("if a then\notherwise\notherwise if b then\nend\n",
+	             "line 3: expected 'end', got 'otherwise'");
+	/* an unclosed inner block gives the otherwise back to the if */
+	expect_error("if a then\n  as_long_as b repeat\n    print with 1\n"
+	             "otherwise\n  print with 2\nend\n",
+	             "line 4: expected 'end', got 'otherwise'");
+}
+
+/* running out of input is one error however many blocks are open */
+static void test_recovery_end_of_file(void) {
+	expect_error("if a then\nif b then\nas_long_as c repeat\n",
+	             "line 4: expected 'end', got end of file");
+	expect_error("if a then\n  print with \"abc\nend\n",
+	             "line 2: expected an expression, got an unterminated "
+	             "text literal");
+}
+
+static void test_deep_nesting(void) {
+	static const char *opener[] = {"(", "not ", "- ", "if a then "};
+	for (size_t i = 0; i < sizeof(opener) / sizeof(opener[0]); i++) {
+		size_t len = strlen(opener[i]);
+		size_t n   = 200000;
+		char  *src = malloc(n * len + 16);
+		size_t at  = 0;
+		if (i < 3)
+			at = (size_t)sprintf(src, "print with ");
+		for (size_t k = 0; k < n; k++, at += len)
+			memcpy(src + at, opener[i], len);
+		src[at] = '\0';
+		expect_error(src, "line 1: nesting is too deep");
+		free(src);
+	}
+}
+
+/* parse src in this process; only crashes, hangs and leaks can fail */
+static void parse_and_free(const char *src) {
+	Parser   p;
+	AstNode *prog = parse(&p, src);
+	ast_free(prog);
+	parser_free(&p);
+}
+
+static void test_malformed_input(void) {
+	static const char *program =
+	        "define Human with name(text), age(int)\n"
+	        "define Task f with a(int), b(char) returning int\n"
+	        "  if a is_greater_than -1 and not b is 'x' then\n"
+	        "    give_back (run f with (a minus 1), 'y') modulo 2\n"
+	        "  otherwise if a then\n"
+	        "    input into a as int\n"
+	        "  end\n"
+	        "  give_back 1.5\n"
+	        "end\n"
+	        "set u to new Human as Human -- note\n"
+	        "set u's name to \"bo\" as text\n"
+	        "as_long_as u's age is_not 9 repeat print with u's age end\n";
+	static const char *word[] = {
+	        "set",       "to",
+	        "as",        "int",
+	        "print",     "input",
+	        "with",      "into",
+	        "define",    "new",
+	        "Task",      "returning",
+	        "run",       "nothing",
+	        "give_back", "if",
+	        "then",      "otherwise",
+	        "end",       "as_long_as",
+	        "repeat",    "plus",
+	        "minus",     "not",
+	        "and",       "is",
+	        "x",         "1",
+	        "2.5",       "true",
+	        "(",         ")",
+	        ",",         "-",
+	        "'s",        "'",
+	        "\"",        "\n",
+	        "\n",        "\n",
+	        "--",        "\x01",
+	        "\xff",      "@",
+	        "'c'",       "99999999999999999999",
+	};
+	fflush(NULL);
+	pid_t pid = fork();
+	if (pid == 0) {
+		alarm(60);
+		if (!freopen("/dev/null", "w", stderr))
+			_exit(2);
+		size_t len = strlen(program);
+		char  *buf = malloc(len + 1);
+		for (size_t n = 0; n <= len; n++) { /* every truncation */
+			memcpy(buf, program, n);
+			buf[n] = '\0';
+			parse_and_free(buf);
+			parse_and_free(program + n); /* and every tail */
+		}
+		free(buf);
+
+		srand(1); /* repeatable */
+		char soup[4096];
+		for (int i = 0; i < 20000; i++) {
+			size_t at = 0;
+			int    n  = rand() % 80;
+			for (int k = 0; k < n; k++)
+				at += (size_t)sprintf(
+				        soup + at, "%s ",
+				        word[(size_t)rand() %
+					     (sizeof(word) / sizeof(word[0]))]);
+			soup[at] = '\0';
+			parse_and_free(soup);
+		}
+		for (int i = 0; i < 20000; i++) { /* raw bytes */
+			int n = rand() % 200;
+			for (int k = 0; k < n; k++)
+				soup[k] = (char)(1 + rand() % 255);
+			soup[n] = '\0';
+			parse_and_free(soup);
+		}
+		exit(0); /* not _exit, so that LeakSanitizer runs */
+	}
+	int status = 0;
+	CHECK(waitpid(pid, &status, 0) == pid);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 int main(void) {
+	test_recovery_reports_every_error();
+	test_recovery_keeps_next_line();
+	test_recovery_block_headers();
+	test_recovery_unknown_opener();
+	test_recovery_end_and_otherwise();
+	test_recovery_broken_task_and_chain();
+	test_recovery_end_of_file();
+	test_deep_nesting();
+	test_malformed_input();
 	test_bare_give_back();
 	test_parentheses();
 	test_modulo();
