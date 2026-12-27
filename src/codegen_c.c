@@ -41,10 +41,12 @@ typedef struct {
 
 static const char *PRELUDE =
     "#include \"runtime.h\"\n"
+    "#include <limits.h>\n"
     "#include <stdio.h>\n"
     "#include <stdlib.h>\n"
     "\n"
-    "/* int overflow wraps */\n"
+    "/* int overflow wraps: C11 leaves this conversion to the compiler */\n"
+    "_Static_assert((long long)ULLONG_MAX == -1, \"int must wrap\");\n"
     "#ifdef __GNUC__\n"
     "#define KUKU_UNUSED __attribute__((unused))\n"
     "#else\n"

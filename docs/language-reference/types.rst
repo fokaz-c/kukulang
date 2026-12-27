@@ -66,7 +66,7 @@ A backslash before any other character is a compile-time error. A ``"`` in a cha
 Struct Types
 ------------
 
-Structs are user-defined types. Once defined, the struct name becomes a valid type::
+Structs are user-defined types. A struct name can only be used to create a variable with ``new``, as below. Task parameters, return values, struct fields and copies such as ``set other to user as Human`` cannot use it yet::
 
     define Human with name(text), age(int)
 
