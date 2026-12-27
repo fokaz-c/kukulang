@@ -1,0 +1,3 @@
+before
+kuku runtime error: invalid int text: "twelve"
+exit=1

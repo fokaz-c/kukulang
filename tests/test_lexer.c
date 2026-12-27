@@ -166,7 +166,40 @@ static void test_cr_inside_literals(void) {
 	token_free(&c);
 }
 
+/* the first token of src has this type and value, on this line */
+static void expect_first(const char *src, Token_t type, const char *val,
+                         uint64_t line) {
+	Lexer l = lexer_init(src);
+	Token t = lexer_next(&l);
+	CHECK(t.type == type);
+	CHECK_STR(t.val, val);
+	CHECK(t.line == line);
+	token_free(&t);
+}
+
+static void test_escapes(void) {
+	expect_first("\"a\\nb\\tc\"", TOK_TEXT_LIT, "a\nb\tc", 1);
+	expect_first("\"\\\\ \\\" \\'\"", TOK_TEXT_LIT, "\\ \" '", 1);
+	expect_first("\"\\\\n\"", TOK_TEXT_LIT, "\\n", 1);
+	expect_first("'\\n'", TOK_CHAR_LIT, "\n", 1);
+	expect_first("'\\t'", TOK_CHAR_LIT, "\t", 1);
+	expect_first("'\\\\'", TOK_CHAR_LIT, "\\", 1);
+	expect_first("'\\\"'", TOK_CHAR_LIT, "\"", 1);
+	expect_first("'\\''", TOK_CHAR_LIT, "'", 1);
+
+	/* TOK_UNKNOWN holds the bad escape, on the line it is written */
+	expect_first("\"a\\qb\"", TOK_UNKNOWN, "\\q", 1);
+	expect_first("\"a\nb\\x\"", TOK_UNKNOWN, "\\x", 2);
+	expect_first("'\\0'", TOK_UNKNOWN, "\\0", 1);
+
+	expect_first("\"abc\\\"", TOK_UNKNOWN, "\"", 1); /* unterminated */
+	expect_first("\"abc\\", TOK_UNKNOWN, "\"", 1);
+	expect_first("'\\'", TOK_UNKNOWN, "'", 1);
+	expect_first("'\\n", TOK_UNKNOWN, "'", 1);
+}
+
 int main(void) {
+	test_escapes();
 	test_cr_inside_literals();
 	test_cr_line_endings();
 	test_many_comments();

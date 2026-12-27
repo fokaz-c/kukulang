@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,25 @@ static void die(const char *msg) {
 	fflush(stdout);
 	fprintf(stderr, "kuku runtime error: %s\n", msg);
 	exit(1);
+}
+
+/*
+ * Every new text value is allocated here: room for len bytes and the NUL,
+ * which is already in place. Nothing frees it yet.
+ */
+static char *kuku_text_alloc(size_t len) {
+	char *s = len < SIZE_MAX ? malloc(len + 1) : NULL;
+	if (!s)
+		die("out of memory");
+	s[len] = '\0';
+	return s;
+}
+
+static char *text_copy(const char *s) {
+	size_t len = strlen(s);
+	char  *out = kuku_text_alloc(len);
+	memcpy(out, s, len);
+	return out;
 }
 
 /* Read one line of any length, without the newline. Caller frees. */
@@ -55,11 +75,10 @@ static char *read_line(void) {
 	return buf;
 }
 
-static void invalid(char *line, const char *type) {
+/* what names the type and where it came from, such as "int input" */
+static _Noreturn void invalid(const char *what, const char *got) {
 	fflush(stdout);
-	fprintf(stderr, "kuku runtime error: invalid %s input: \"%s\"\n", type,
-	        line);
-	free(line);
+	fprintf(stderr, "kuku runtime error: invalid %s: \"%s\"\n", what, got);
 	exit(1);
 }
 
@@ -67,6 +86,26 @@ static int only_space(const char *s) {
 	while (isspace((unsigned char)*s))
 		s++;
 	return *s == '\0';
+}
+
+static long long parse_int(const char *s, const char *what) {
+	char *end;
+
+	errno       = 0;
+	long long v = strtoll(s, &end, 10);
+	if (end == s || !only_space(end) || errno == ERANGE)
+		invalid(what, s);
+	return v;
+}
+
+static double parse_float(const char *s, const char *what) {
+	char *end;
+
+	double v = strtod(s, &end);
+	/* isfinite rejects "inf", "nan" and overflow */
+	if (end == s || !only_space(end) || !isfinite(v))
+		invalid(what, s);
+	return v;
 }
 
 void kuku_print_int(long long v) { printf("%lld\n", v); }
@@ -80,30 +119,25 @@ void kuku_print_bool(bool v) { puts(v ? "true" : "false"); }
 void kuku_print_char(unsigned char c) { printf("%c\n", c); }
 
 long long kuku_input_int(void) {
-	char *line = read_line();
-	char *end;
-
-	errno       = 0;
-	long long v = strtoll(line, &end, 10);
-	if (end == line || !only_space(end) || errno == ERANGE)
-		invalid(line, "int");
+	char     *line = read_line();
+	long long v    = parse_int(line, "int input");
 	free(line);
 	return v;
 }
 
 double kuku_input_float(void) {
-	char *line = read_line();
-	char *end;
-
-	double v = strtod(line, &end);
-	/* isfinite rejects "inf", "nan" and overflow */
-	if (end == line || !only_space(end) || !isfinite(v))
-		invalid(line, "float");
+	char  *line = read_line();
+	double v    = parse_float(line, "float input");
 	free(line);
 	return v;
 }
 
-char *kuku_input_text(void) { return read_line(); }
+char *kuku_input_text(void) {
+	char *line = read_line();
+	char *s    = text_copy(line);
+	free(line);
+	return s;
+}
 
 bool kuku_input_bool(void) {
 	char *line = read_line();
@@ -118,7 +152,7 @@ bool kuku_input_bool(void) {
 		return true;
 	}
 	if (strncmp(word, "false", 5) != 0 || !only_space(word + 5))
-		invalid(line, "bool");
+		invalid("bool input", line);
 	free(line);
 	return false;
 }
@@ -127,10 +161,55 @@ unsigned char kuku_input_char(void) {
 	char *line = read_line();
 
 	if (strlen(line) != 1)
-		invalid(line, "char");
+		invalid("char input", line);
 	unsigned char c = (unsigned char)line[0];
 	free(line);
 	return c;
 }
 
 bool kuku_text_eq(const char *a, const char *b) { return strcmp(a, b) == 0; }
+
+char *kuku_text_concat(const char *a, const char *b) {
+	size_t la = strlen(a);
+	size_t lb = strlen(b);
+	if (lb > SIZE_MAX - la)
+		die("out of memory");
+	char *s = kuku_text_alloc(la + lb);
+	memcpy(s, a, la);
+	memcpy(s + la, b, lb);
+	return s;
+}
+
+long long kuku_float_to_int(double v) {
+	/* -2^63 <= v < 2^63, both exact as doubles; false for nan */
+	if (!(v >= -9223372036854775808.0 && v < 9223372036854775808.0))
+		die("float to int out of range");
+	return (long long)v;
+}
+
+long long kuku_text_to_int(const char *s) { return parse_int(s, "int text"); }
+
+double kuku_int_to_float(long long v) { return (double)v; }
+
+double kuku_text_to_float(const char *s) {
+	return parse_float(s, "float text");
+}
+
+char *kuku_int_to_text(long long v) {
+	char buf[32];
+	snprintf(buf, sizeof(buf), "%lld", v);
+	return text_copy(buf);
+}
+
+char *kuku_float_to_text(double v) {
+	char buf[32];
+	snprintf(buf, sizeof(buf), "%.15g", v);
+	return text_copy(buf);
+}
+
+char *kuku_bool_to_text(bool v) { return text_copy(v ? "true" : "false"); }
+
+char *kuku_char_to_text(unsigned char c) {
+	char buf[2] = {(char)c, '\0'};
+	return text_copy(buf);
+}

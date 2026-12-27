@@ -172,6 +172,53 @@ static void test_text_eq(void) {
 	CHECK(!kuku_text_eq("abc", "ab"));
 }
 
+static void test_concat(void) {
+	CHECK_STR(kuku_text_concat("ab", "cd"), "abcd");
+	CHECK_STR(kuku_text_concat("", "cd"), "cd");
+	CHECK_STR(kuku_text_concat("ab", ""), "ab");
+	CHECK_STR(kuku_text_concat("", ""), "");
+}
+
+static void test_conversions(void) {
+	CHECK(kuku_float_to_int(3.9) == 3);
+	CHECK(kuku_float_to_int(-3.9) == -3);
+	CHECK(kuku_float_to_int(-9223372036854775808.0) == LLONG_MIN);
+	CHECK(kuku_text_to_int(" -42 ") == -42);
+	CHECK(kuku_text_to_int("9223372036854775807") == LLONG_MAX);
+	CHECK(kuku_int_to_float(-3) == -3.0);
+	CHECK(kuku_text_to_float(" 2.5 ") == 2.5);
+	CHECK_STR(kuku_int_to_text(LLONG_MIN), "-9223372036854775808");
+	CHECK_STR(kuku_float_to_text(3.0), "3");
+	CHECK_STR(kuku_float_to_text(-0.5), "-0.5");
+	CHECK_STR(kuku_bool_to_text(true), "true");
+	CHECK_STR(kuku_bool_to_text(false), "false");
+	CHECK_STR(kuku_char_to_text('A'), "A");
+}
+
+/* these take their value from stdin so dies() can drive them */
+static void convert_int(void) { kuku_text_to_int(kuku_input_text()); }
+static void convert_float(void) { kuku_text_to_float(kuku_input_text()); }
+static void narrow_float(void) {
+	kuku_float_to_int(strtod(kuku_input_text(), NULL));
+}
+
+static void test_conversion_errors(void) {
+	CHECK_DIES(convert_int, "abc\n",
+	           "kuku runtime error: invalid int text: \"abc\"");
+	CHECK_DIES(convert_int, "\n", "invalid int text");
+	CHECK_DIES(convert_int, "1.5\n", "invalid int text");
+	CHECK_DIES(convert_int, "9223372036854775808\n", "invalid int text");
+	CHECK_DIES(convert_float, "1.5x\n",
+	           "kuku runtime error: invalid float text: \"1.5x\"");
+	CHECK_DIES(convert_float, "inf\n", "invalid float text");
+	CHECK_DIES(convert_float, "1e999\n", "invalid float text");
+	CHECK_DIES(narrow_float, "9223372036854775808\n",
+	           "kuku runtime error: float to int out of range");
+	CHECK_DIES(narrow_float, "-1e19\n", "float to int out of range");
+	CHECK_DIES(narrow_float, "inf\n", "float to int out of range");
+	CHECK_DIES(narrow_float, "nan\n", "float to int out of range");
+}
+
 int main(void) {
 	int in_fd  = mkstemp(in_path);
 	int out_fd = mkstemp(out_path);
@@ -187,6 +234,9 @@ int main(void) {
 	test_long_line();
 	test_errors();
 	test_text_eq();
+	test_concat();
+	test_conversions();
+	test_conversion_errors();
 
 	remove(in_path);
 	remove(out_path);

@@ -38,7 +38,29 @@ An ``int`` is 64 bits, from ``-9223372036854775808`` to
 ``9223372036854775807``. A literal outside that range is a compile-time error.
 
 A ``char`` is a single byte, so non-ASCII characters such as ``é`` do not fit.
-Character and text literals have no escape sequences: ``'\n'`` is an error.
+Escape Sequences
+----------------
+
+Text and char literals accept these escapes:
+
+.. list-table::
+   :widths: 20 80
+   :header-rows: 1
+
+   * - Escape
+     - Meaning
+   * - ``\n``
+     - Newline
+   * - ``\t``
+     - Tab
+   * - ``\\``
+     - Backslash
+   * - ``\"``
+     - Double quote
+   * - ``\'``
+     - Single quote
+
+A backslash before any other character is a compile-time error. A ``"`` in a char literal and a ``'`` in a text literal need no escape.
 
 Struct Types
 ------------
@@ -64,4 +86,6 @@ Assigning a value of the wrong type is a compile-time error::
 No Implicit Conversions
 -----------------------
 
-KukuLang never converts types automatically, so ``int`` and ``float`` values cannot be mixed. Conversion utilities are planned for the standard library.
+KukuLang never converts types automatically, so ``int`` and ``float`` values cannot be mixed. Convert explicitly with the :doc:`built-in tasks <../stdlib/index>`::
+
+    set half to (run to_float with count) divided_by 2.0 as float

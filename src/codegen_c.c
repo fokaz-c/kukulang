@@ -1,4 +1,5 @@
 #include "codegen.h"
+#include "builtins.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,7 @@
  *
  * Kuku names get a prefix so they never collide with C names:
  * k_ variable, f_ field, t_ task, s_ struct. Temporaries are tmpN.
+ * Built-in tasks call the runtime function named in builtins.c.
  */
 
 typedef struct {
@@ -147,7 +149,10 @@ static int new_temp(Gen *g, KukuType_t t) {
 	return id;
 }
 
-/* evaluate the arguments, then emit "t_name(tmpA, tmpB);" after prefix */
+/*
+ * evaluate the arguments, then emit "t_name(tmpA, tmpB);" after prefix,
+ * or the runtime function if the task is a built-in
+ */
 static int call(Gen *g, const AstNode *n, int want_value) {
 	int  count = n->task_call.arg_count;
 	int  id    = 0;
@@ -163,7 +168,14 @@ static int call(Gen *g, const AstNode *n, int want_value) {
 		id = new_temp(g, n->ktype);
 	else
 		indent(g);
-	fprintf(g->out, "t_%s(", n->task_call.name);
+	const Builtin *builtin =
+	        count == 1 ? builtin_for(n->task_call.name,
+	                                 n->task_call.args[0]->ktype)
+	                   : NULL;
+	if (builtin)
+		fprintf(g->out, "%s(", builtin->c_name);
+	else
+		fprintf(g->out, "t_%s(", n->task_call.name);
 	for (int i = 0; i < count; i++)
 		fprintf(g->out, "%stmp%d", i ? ", " : "", args[i]);
 	fputs(");\n", g->out);
@@ -225,7 +237,9 @@ static int binary(Gen *g, const AstNode *n) {
 		infix = "<";
 	}
 
-	if (operand == KUKU_TEXT)
+	if (operand == KUKU_TEXT && !strcmp(op, "plus"))
+		fprintf(g->out, "kuku_text_concat(tmp%d, tmp%d);\n", l, r);
+	else if (operand == KUKU_TEXT)
 		fprintf(g->out, "%skuku_text_eq(tmp%d, tmp%d);\n",
 		        !strcmp(op, "is_not") ? "!" : "", l, r);
 	else if (func && operand == KUKU_INT)

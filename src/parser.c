@@ -185,7 +185,16 @@ static void syntax_error(Parser *p, const char *what) {
 			fprintf(stderr, "an unterminated text literal\n");
 		else if (t->val[0] == '\'')
 			fprintf(stderr, "a malformed char literal\n");
-		else if (isprint((unsigned char)t->val[0]))
+		else if (t->val[0] == '\\' && t->val[1] != '\0') {
+			if (isprint((unsigned char)t->val[1]))
+				fprintf(stderr, "unknown escape '%s'\n",
+				        t->val);
+			else
+				fprintf(stderr,
+				        "unknown escape: '\\' before byte "
+				        "0x%02x\n",
+				        (unsigned char)t->val[1]);
+		} else if (isprint((unsigned char)t->val[0]))
 			fprintf(stderr, "unrecognized character '%c'\n",
 			        t->val[0]);
 		else

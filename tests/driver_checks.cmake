@@ -45,6 +45,15 @@ if(NOT rc EQUAL 0 OR NOT out STREQUAL "399\n")
     message(FATAL_ERROR "chain gave the wrong result: ${out}")
 endif()
 
+# an unknown escape is a compile error that names it
+file(WRITE ${WORK}/escape.kuku "print with 1\nprint with \"a\\qb\"\n")
+execute_process(COMMAND ${KUKUC} escape.kuku -o escape.c
+    WORKING_DIRECTORY ${WORK} RESULT_VARIABLE rc ERROR_VARIABLE err)
+if(NOT rc EQUAL 1 OR NOT err MATCHES "line 2: .*unknown escape '\\\\q'"
+   OR EXISTS ${WORK}/escape.c)
+    message(FATAL_ERROR "unknown escape: exit ${rc}: ${err}")
+endif()
+
 # every syntax error is reported, and nothing is checked or written after them
 file(WRITE ${WORK}/bad.kuku "set x 1 as int\nprint with y\nprint 2\n")
 execute_process(COMMAND ${KUKUC} bad.kuku -o bad.c --ast

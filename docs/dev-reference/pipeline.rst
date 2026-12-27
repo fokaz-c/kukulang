@@ -35,6 +35,7 @@ Lexer
 
 - A line ends at LF, CRLF or a lone CR. Token line numbers matter: the parser uses them for ``give_back`` and ``otherwise if``.
 - ``'s'`` is a char literal. ``'s`` on its own is the possessive.
+- Escapes are resolved here, so a literal token holds the bytes it stands for. ``text_literal()`` in the backend quotes them again for C.
 - Bad input becomes ``TOK_UNKNOWN``, and the parser reports it.
 - ``token.val`` is heap allocated. Free it with ``token_free()``.
 
@@ -124,6 +125,7 @@ Semantic analysis
 - Variables live in a stack. A block records the depth and pops back to it at ``end``.
 - ``find_def()`` searches the top level for tasks and structs, so they can be used before they are defined.
 - A task body starts with an empty stack plus its parameters.
+- A call to a built-in task is checked against ``builtins.c``. Its names are reserved.
 - ``T_ERROR`` marks an expression that already failed, so one mistake gives one message.
 
 The C backend
@@ -147,6 +149,7 @@ Kuku names are prefixed so they cannot collide with C: ``k_`` variables, ``f_`` 
 - ``and`` and ``or`` become an ``if``, so the right side is skipped when it cannot matter.
 - ``otherwise if`` chains are written flat with a ``goto``, to avoid deep nesting.
 - Integer ``+ - *`` wrap. Division and modulo by zero stop the program.
+- ``plus`` on text calls ``kuku_text_concat()``. A built-in task calls its runtime function.
 
 Errors and exit codes
 ---------------------

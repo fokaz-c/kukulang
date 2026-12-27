@@ -14,6 +14,7 @@ set(SOURCES
     src/lexer.c
     src/parser.c
     src/sema.c
+    src/builtins.c
     src/codegen_c.c
 )
 
@@ -33,7 +34,8 @@ endif()
 # Tests (run with: ctest --output-on-failure)
 enable_testing()
 foreach(t lexer parser sema)
-    add_executable(test_${t} tests/test_${t}.c src/lexer.c src/parser.c src/sema.c)
+    add_executable(test_${t} tests/test_${t}.c src/lexer.c src/parser.c src/sema.c
+        src/builtins.c)
     target_include_directories(test_${t} PRIVATE src tests)
     add_test(NAME ${t} COMMAND test_${t})
 endforeach()
@@ -46,7 +48,7 @@ add_test(NAME runtime COMMAND test_runtime)
 # End to end: .kuku -> C -> executable, then compare output
 foreach(p battle calculator hello-world structs factorial fibonacci fizzbuzz primes
           temperature greeting semantics input divzero
-          features modzero)
+          features modzero text badconvert bigconvert)
     set(src ${CMAKE_SOURCE_DIR}/examples/${p}.kuku)
     if(NOT EXISTS ${src})
         set(src ${CMAKE_SOURCE_DIR}/tests/programs/${p}.kuku)

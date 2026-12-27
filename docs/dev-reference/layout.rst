@@ -10,10 +10,11 @@ Code Layout
    │   ├── parser.[ch]       tokens to AST, and ast_free()
    │   ├── ast.h             node and type definitions
    │   ├── sema.[ch]         type and scope checking
+   │   ├── builtins.[ch]     the table of built-in tasks
    │   ├── codegen.h         backend interface
    │   └── codegen_c.c       AST to C11
    ├── runtime/              linked into every compiled Kuku program
-   │   └── runtime.[ch]      print, input, text equality
+   │   └── runtime.[ch]      print, input, text, conversions
    ├── tests/
    │   ├── test.h            the CHECK macros
    │   ├── test_*.c          unit tests: lexer, parser, sema, runtime
@@ -42,6 +43,8 @@ What depends on what
        parser -> lexer;
        parser -> "ast.h";
        sema -> "ast.h";
+       sema -> builtins;
+       codegen_c -> builtins;
        codegen_c -> "ast.h";
        "generated .c" -> "runtime.h";
        codegen_c -> "generated .c" [style=dashed, label="writes"];
@@ -63,6 +66,6 @@ Build targets
    * - ``kukuruntime``
      - ``runtime/runtime.c``, as a static library used by ``test_runtime``
    * - ``test_lexer``, ``test_parser``, ``test_sema``
-     - the test file plus ``lexer.c``, ``parser.c`` and ``sema.c``
+     - the test file plus ``lexer.c``, ``parser.c``, ``sema.c`` and ``builtins.c``
    * - ``program_*`` tests
      - run ``kukuc``, compile the output with ``runtime.c``, run it, compare

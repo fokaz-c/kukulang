@@ -130,6 +130,104 @@ static int ends_line(const char *s) {
 	return *s == '\n' || (*s == '\r' && s[1] != '\n');
 }
 
+/* the byte that \c stands for, or -1 if there is no such escape */
+static int escape(char c) {
+	switch (c) {
+	case 'n':
+		return '\n';
+	case 't':
+		return '\t';
+	case '\\':
+	case '"':
+	case '\'':
+		return c;
+	default:
+		return -1;
+	}
+}
+
+/* TOK_UNKNOWN holding the two characters of a bad escape */
+static void make_bad_escape(Token *t, char c, uint64_t line) {
+	char *buf = malloc(3);
+	buf[0]    = '\\';
+	buf[1]    = c;
+	buf[2]    = '\0';
+	make_token(t, TOK_UNKNOWN, buf, line);
+}
+
+/*
+ * Lex a text literal whose opening " has been consumed. The token holds
+ * the bytes the literal stands for, with escapes resolved.
+ */
+static void lex_text(Lexer *l, Token *t) {
+	uint64_t start = l->pos;
+	uint64_t line  = l->line;
+
+	/* find the closing quote; a backslash hides the character after it */
+	while (l->source[l->pos] != '"' && l->source[l->pos] != '\0') {
+		if (l->source[l->pos] == '\\' && l->source[l->pos + 1] != '\0')
+			l->pos++;
+		if (ends_line(l->source + l->pos))
+			l->line++;
+		l->pos++;
+	}
+	if (l->source[l->pos] != '"') { /* unterminated */
+		make_unknown(t, '"', line);
+		return;
+	}
+	uint64_t end = l->pos++; /* skip closing " */
+
+	char    *buf     = malloc(end - start + 1);
+	uint64_t len     = 0;
+	uint64_t at_line = line;
+	for (uint64_t i = start; i < end; i++) {
+		if (l->source[i] == '\\') {
+			int c = escape(l->source[++i]);
+			if (c < 0) {
+				free(buf);
+				make_bad_escape(t, l->source[i], at_line);
+				return;
+			}
+			buf[len++] = (char)c;
+		} else {
+			if (ends_line(l->source + i))
+				at_line++;
+			buf[len++] = l->source[i];
+		}
+	}
+	buf[len] = '\0';
+	make_token(t, TOK_TEXT_LIT, buf, line);
+}
+
+/* lex a char literal whose opening ' has been consumed */
+static void lex_char(Lexer *l, Token *t) {
+	const char *s       = l->source + l->pos;
+	int         escaped = s[0] == '\\';
+
+	if (s[0] == '\0' || (escaped && s[1] == '\0') || s[1 + escaped] != '\'') {
+		make_unknown(t, '\'', l->line);
+		return;
+	}
+	uint64_t line = l->line;
+	int      c    = s[0];
+	if (escaped) {
+		c = escape(s[1]);
+		if (c < 0) {
+			make_bad_escape(t, s[1], line);
+			l->pos += 3;
+			return;
+		}
+	} else if (ends_line(s)) {
+		l->line++;
+	}
+	l->pos += 2 + escaped; /* skip to after the closing ' */
+
+	char *buf = malloc(2);
+	buf[0]    = (char)c;
+	buf[1]    = '\0';
+	make_token(t, TOK_CHAR_LIT, buf, line);
+}
+
 /* skip whitespace and comments; a line ends at LF, CRLF or a lone CR */
 static void skip_blank(Lexer *l) {
 	for (;;) {
@@ -192,42 +290,14 @@ Token lexer_next(Lexer *l) {
 	/* text literal */
 	if (l->source[l->pos] == '"') {
 		l->pos++;
-		uint64_t start = l->pos;
-		uint64_t line  = l->line;
-		while (l->source[l->pos] != '"' && l->source[l->pos] != '\0') {
-			if (ends_line(l->source + l->pos))
-				l->line++;
-			l->pos++;
-		}
-		uint64_t len = l->pos - start;
-		char    *buf = malloc(len + 1);
-		memcpy(buf, l->source + start, len);
-		buf[len] = '\0';
-		if (l->source[l->pos] != '"') { /* unterminated */
-			free(buf);
-			make_unknown(&t, '"', line);
-			return t;
-		}
-		l->pos++; /* skip closing " */
-		make_token(&t, TOK_TEXT_LIT, buf, line);
+		lex_text(l, &t);
 		return t;
 	}
 
 	/* char literal */
 	if (l->source[l->pos] == '\'') {
 		l->pos++;
-		if (l->source[l->pos] == '\0' || l->source[l->pos + 1] != '\'') {
-			make_unknown(&t, '\'', l->line);
-			return t;
-		}
-		uint64_t line = l->line;
-		if (ends_line(l->source + l->pos))
-			l->line++;
-		char *buf = malloc(2);
-		buf[0]    = l->source[l->pos++];
-		buf[1]    = '\0';
-		l->pos++; /* skip closing ' */
-		make_token(&t, TOK_CHAR_LIT, buf, line);
+		lex_char(l, &t);
 		return t;
 	}
 

@@ -1,0 +1,4 @@
+-- text that is not a number stops the program
+print with "before"
+set n to run to_int with "twelve" as int
+print with n

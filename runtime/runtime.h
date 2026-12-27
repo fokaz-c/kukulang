@@ -32,6 +32,30 @@ char         *kuku_input_text(void);
 bool          kuku_input_bool(void);
 unsigned char kuku_input_char(void);
 
+/*
+ * New text, from input, joining or to_text, is heap allocated by one
+ * function in runtime.c, kuku_text_alloc(). Nothing is freed yet. Text
+ * literals and empty struct fields are static and never come from it.
+ */
+
+/* "plus" on two text values: a new text holding a then b. */
+char *kuku_text_concat(const char *a, const char *b);
+
+/*
+ * The built-in tasks to_int, to_float and to_text. Text is parsed as
+ * input parses it. Text that does not parse, or a float that does not fit
+ * in an int, prints a message to stderr and calls exit(1). float to int
+ * truncates toward zero.
+ */
+long long kuku_float_to_int(double v);
+long long kuku_text_to_int(const char *s);
+double    kuku_int_to_float(long long v);
+double    kuku_text_to_float(const char *s);
+char     *kuku_int_to_text(long long v);
+char     *kuku_float_to_text(double v); /* as print writes it */
+char     *kuku_bool_to_text(bool v);
+char     *kuku_char_to_text(unsigned char c);
+
 /* "is" on two text values; the generated code negates it for "is_not". */
 bool kuku_text_eq(const char *a, const char *b);
 

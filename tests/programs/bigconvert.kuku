@@ -1,0 +1,5 @@
+-- a float that does not fit in an int stops the program
+print with "before"
+set big to 10000000000000000000.0 as float
+run to_int with big
+print with "after"

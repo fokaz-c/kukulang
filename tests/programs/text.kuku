@@ -1,0 +1,38 @@
+-- escapes, joining text and the built-in conversions
+print with "one\ntwo"
+print with "tab\there"
+print with "say \"hi\" to C:\\new, it\'s ??= fine"
+print with '\''
+print with '\\'
+print with '"'
+set nl to '\n' as char
+set is_newline to nl is '\n' as bool
+print with is_newline
+
+define Task greet with name(text) returning text
+    give_back "hello " plus name
+end
+
+set greeting to run greet with "Ada" as text
+print with greeting plus "!"
+
+set line to "" as text
+set i to 0 as int
+as_long_as i is_less_than 5 repeat
+    set line to line plus run to_text with i as text
+    set i to i plus 1 as int
+end
+print with line
+set same to line is "01234" as bool
+print with same
+
+print with run to_int with 3.9
+print with run to_int with -3.9
+print with (run to_int with " 41 ") plus 1
+print with (run to_float with 7) divided_by 2.0
+print with (run to_float with "2.5") times 2.0
+print with "int " plus run to_text with -12
+print with "float " plus run to_text with 0.25
+print with "bool " plus run to_text with false
+print with "char " plus run to_text with 'z'
+run to_int with "5"
