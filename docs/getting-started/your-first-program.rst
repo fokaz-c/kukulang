@@ -1,6 +1,14 @@
 Your First Program
 ==================
 
+Build the compiler first. Install the :doc:`dependencies`, then run::
+
+    git clone https://github.com/fokaz-c/kukulang.git
+    cd kukulang
+    cmake --workflow --preset release
+
+The compiler is now at ``build/release/kukuc``. Stay in the ``kukulang`` directory for the next steps.
+
 Create a file called ``hello.kuku``::
 
     set message to "Hello, World!" as text
@@ -8,7 +16,7 @@ Create a file called ``hello.kuku``::
 
 Compile and run it::
 
-    ./kukuc hello.kuku -o hello.c
+    ./build/release/kukuc hello.kuku -o hello.c
     cc hello.c runtime/runtime.c -Iruntime -o hello
     ./hello
 
@@ -18,9 +26,9 @@ You should see::
 
     Hello, World!
 
-What's happening here?
+How it works
+------------
 
-- ``set message to "Hello, World!" as text`` — declares a variable named ``message`` of type ``text`` with the value ``"Hello, World!"``.
-- ``print with message`` — prints the value of ``message`` to the console.
+``set message to "Hello, World!" as text`` declares a ``text`` variable named ``message``. ``print with message`` prints its value.
 
-Every variable in KukuLang requires an explicit type annotation using ``as``. This is intentional — it helps you understand exactly what kind of data you are working with.
+Every variable needs a type, written after ``as``.

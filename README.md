@@ -18,7 +18,7 @@ print with name
 - AddressSanitizer, for debug builds (usually comes with the compiler)
 
 `kukuc` uses no third-party libraries. The docs have the
-[full dependency list](docs/getting-started/index.rst).
+[full dependency list](docs/getting-started/dependencies.rst).
 
 ## Build
 

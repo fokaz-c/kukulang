@@ -4,7 +4,7 @@ How the Compiler Works
 .. graphviz::
 
    digraph pipeline {
-       rankdir=LR;
+       rankdir=TB;
        node [shape=box, fontname="sans-serif", fontsize=10];
        edge [fontname="sans-serif", fontsize=9];
 
@@ -17,6 +17,9 @@ How the Compiler Works
        cc [label="C compiler"];
        rt [label="runtime.c"];
        exe [label="executable"];
+
+       { rank=same; src; lexer; parser; sema; }
+       { rank=same; cg; c; cc; exe; }
 
        src -> lexer;
        lexer -> parser [label="tokens"];

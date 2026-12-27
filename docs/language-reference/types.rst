@@ -38,6 +38,7 @@ An ``int`` is 64 bits, from ``-9223372036854775808`` to
 ``9223372036854775807``. A literal outside that range is a compile-time error.
 
 A ``char`` is a single byte, so non-ASCII characters such as ``é`` do not fit.
+
 Escape Sequences
 ----------------
 

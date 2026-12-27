@@ -4,7 +4,7 @@ Code Layout
 .. code-block:: text
 
    kukulang/
-   ├── src/                  the compiler (builds the kukuc binary)
+   ├── src/                  the compiler (kukuc)
    │   ├── main.c            command line, file handling, AST dump
    │   ├── lexer.[ch]        source text to tokens
    │   ├── parser.[ch]       tokens to AST, and ast_free()
@@ -13,12 +13,12 @@ Code Layout
    │   ├── builtins.[ch]     the table of built-in tasks
    │   ├── codegen.h         backend interface
    │   └── codegen_c.c       AST to C11
-   ├── runtime/              linked into every compiled Kuku program
+   ├── runtime/              linked into compiled programs
    │   └── runtime.[ch]      print, input, text, conversions
    ├── tests/
    │   ├── test.h            the CHECK macros
-   │   ├── test_*.c          unit tests: lexer, parser, sema, runtime
-   │   ├── programs/         .kuku programs and their .expected output
+   │   ├── test_*.c          unit tests
+   │   ├── programs/         .kuku programs, expected output
    │   ├── run_program.cmake compile, run and compare one program
    │   ├── bounded.cmake     a long loop in a small address space
    │   └── driver_checks.cmake  command line behaviour

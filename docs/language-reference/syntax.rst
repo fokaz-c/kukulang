@@ -20,7 +20,7 @@ Variables are declared with ``set``, assigned with ``to``, and annotated with ``
 
 ``set`` on an existing variable assigns a new value, which must have the variable's type.
 
-Every ``set`` statement requires an ``as type`` annotation. There are no exceptions.
+Every ``set`` statement requires an ``as type`` annotation.
 
 Input
 -----
