@@ -1,0 +1,9 @@
+name	score
+say "hi"
+then leave
+A
+score: 42
+quarter: 10.5
+whole part: 10
+*****
+exit=0

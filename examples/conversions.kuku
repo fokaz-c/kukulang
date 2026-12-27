@@ -1,0 +1,22 @@
+-- escapes, joining text and converting between types
+
+print with "name\tscore"
+print with "say \"hi\"\nthen leave"
+print with 'A'
+
+set label to "score: " as text
+set score to run to_int with "42" as int
+set line to label plus run to_text with score as text
+print with line
+
+set half to (run to_float with score) divided_by 4.0 as float
+print with "quarter: " plus run to_text with half
+print with "whole part: " plus run to_text with (run to_int with half)
+
+set stars to "" as text
+set i to 0 as int
+as_long_as i is_less_than 5 repeat
+    set stars to stars plus "*" as text
+    set i to i plus 1 as int
+end
+print with stars

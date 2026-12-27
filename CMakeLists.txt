@@ -54,7 +54,7 @@ check_c_source_compiles("int main(void) { return 0; }" HAVE_SANITIZERS)
 unset(CMAKE_REQUIRED_FLAGS)
 unset(CMAKE_REQUIRED_LINK_OPTIONS)
 foreach(p battle calculator hello-world structs factorial fibonacci fizzbuzz primes
-          temperature greeting semantics input divzero
+          temperature greeting conversions semantics input divzero
           features modzero text badconvert bigconvert memory)
     set(src ${CMAKE_SOURCE_DIR}/examples/${p}.kuku)
     if(NOT EXISTS ${src})
