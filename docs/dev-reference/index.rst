@@ -13,7 +13,7 @@ How the ``kukuc`` compiler is put together, for people changing it.
 Build and test
 --------------
 
-Needs ``cmake`` 3.25+, ``ninja`` and a C11 compiler. The docs also need ``sphinx-build`` and Graphviz (``dot``).
+Needs ``cmake`` 3.25+, ``ninja`` and a C11 compiler. The docs also need ``sphinx-build``, Graphviz (``dot``) and ``python3``. See :doc:`../getting-started/index` for the full list.
 
 .. code-block:: bash
 
