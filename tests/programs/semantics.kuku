@@ -48,9 +48,9 @@ as_long_as i is_less_than 3 repeat
     set i to i plus 1 as int
 end
 
-set union to "a\b??=c%d" as text
+set union to "a\\b??=c%d" as text
 print with union
-print with union is "a\b??=c%d"
+print with union is "a\\b??=c%d"
 print with union is_not "x"
 set c to 'z' as char
 print with c

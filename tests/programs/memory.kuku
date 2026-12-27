@@ -1,0 +1,130 @@
+-- every way text is created, copied, passed around and dropped
+
+define Human with name(text), nick(text), age(int)
+
+define Task same with s(text) returning text
+    give_back s
+end
+
+define Task ignore with s(text), t(text) returning nothing
+end
+
+define Task shout with s(text) returning text
+    set s to s plus "!" as text
+    set s to s plus "?" as text
+    give_back s
+end
+
+define Task find with limit(int), prefix(text) returning text
+    set seen to prefix plus ":" as text
+    set h to new Human as Human
+    set h's name to seen plus "h" as text
+    set i to 0 as int
+    as_long_as i is_less_than 10 repeat
+        set step to seen plus run to_text with i as text
+        if i is limit then
+            set inner to step plus "." as text
+            give_back inner
+        end
+        set seen to step as text
+        set i to i plus 1 as int
+    end
+    give_back h's name
+end
+
+define Task stop with s(text), early(bool) returning nothing
+    set local to s plus s as text
+    if early then
+        give_back
+    end
+    print with local
+end
+
+define Task down with n(int), acc(text) returning text
+    if n is 0 then
+        give_back acc
+    end
+    give_back run down with (n minus 1), (acc plus "-")
+end
+
+-- reassignment and aliasing
+set a to "lit" as text
+set a to a as text
+set a to a plus "1" as text
+set a to a as text
+set b to a as text
+set a to a plus "2" as text
+print with a
+print with b
+set b to a as text
+set a to "static again" as text
+print with b
+print with a
+
+-- struct fields, aliases of fields, a struct replaced by a new one
+set u to new Human as Human
+print with u's name
+set u's name to b plus "3" as text
+set u's name to u's name as text
+set u's nick to u's name as text
+set keep to u's name as text
+set u's name to "plain" as text
+print with u's nick
+set u to new Human as Human
+print with keep
+print with u's name is "" and u's nick is ""
+
+-- task parameters, returns and unused results
+print with run same with "literal"
+print with run same with keep
+print with run shout with keep
+print with keep
+run ignore with keep, keep
+run ignore with (keep plus "x"), "y"
+run same with (keep plus "unused")
+run shout with "unused"
+run to_text with 12
+run to_int with "34"
+print with (run shout with (run same with (keep plus keep))) is keep
+print with (run to_int with ("5" plus "6")) plus 1
+print with (run find with 3, "p")
+print with (run find with 99, "q")
+run stop with "ab", true
+run stop with "cd", false
+print with (run down with 5, "")
+
+-- block scope, branches and conditions that build text
+set i to 0 as int
+set line to "" as text
+as_long_as line plus "" is_not "xxxx" repeat
+    set chunk to "x" as text
+    set h to new Human as Human
+    set h's name to chunk plus chunk as text
+    if (run to_text with i) is "0" then
+        set t to h's name plus "0" as text
+        print with t
+    otherwise if (run to_text with i) is "1" or line plus "z" is "xz" then
+        set t to h's name plus "1" as text
+        print with t
+    otherwise if line plus "q" is "xxq" and h's name plus "" is "xx" then
+        set t to h's name plus "2" as text
+        print with t
+    otherwise
+        set t to h's name plus "else" as text
+        print with t
+    end
+    set line to line plus chunk as text
+    set i to i plus 1 as int
+end
+print with line
+if line plus "!" is "xxxx!" then
+    set tail to line plus line as text
+    print with tail
+end
+
+-- input, into a new and an existing variable
+input into word as text
+set first to word as text
+input into word as text
+input into a as text
+print with first plus word plus a

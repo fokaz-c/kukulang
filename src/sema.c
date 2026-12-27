@@ -1,4 +1,5 @@
 #include "sema.h"
+#include "builtins.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -114,8 +115,45 @@ static int field_type(Sema *s, int line, const char *object,
 	return T_ERROR;
 }
 
+/* a built-in takes one argument, of one of the types its rows list */
+static int check_builtin_call(Sema *s, AstNode *n, const Builtin *builtin) {
+	const char *name  = n->task_call.name;
+	int         count = n->task_call.arg_count;
+
+	if (count != 1)
+		error(s, n->line, "task '%s' takes 1 argument(s), got %d", name,
+		      count);
+
+	for (int i = 0; i < count; i++) {
+		int got = check_expr(s, n->task_call.args[i]);
+		if (i > 0 || got == T_ERROR ||
+		    builtin_for(name, (KukuType_t)got))
+			continue;
+
+		/* spell the accepted types as "a, b or c" */
+		KukuType_t types[8];
+		int        ntypes = builtin_params(name, types, 8);
+		char       want[64];
+		int        len = 0;
+		for (int t = 0; t < ntypes; t++)
+			len += snprintf(want + len, sizeof(want) - len, "%s%s",
+			                t == 0            ? ""
+			                : t == ntypes - 1 ? " or "
+			                                  : ", ",
+			                type_name(types[t]));
+		error(s, n->line, "argument 1 of '%s': expected %s, got %s",
+		      name, want, type_name(got));
+	}
+	n->ktype = builtin->result;
+	return builtin->result;
+}
+
 /* returns the task's return type, or T_ERROR if there is no such task */
 static int check_call(Sema *s, AstNode *n) {
+	const Builtin *builtin = builtin_named(n->task_call.name);
+	if (builtin)
+		return check_builtin_call(s, n, builtin);
+
 	AstNode *def = find_def(s, NODE_TASK_DEF, n->task_call.name);
 	if (!def)
 		error(s, n->line, "unknown task '%s'", n->task_call.name);
@@ -151,7 +189,10 @@ static int check_binary(Sema *s, AstNode *n) {
 	if (l == T_ERROR || r == T_ERROR)
 		return T_ERROR;
 
-	if (!strcmp(op, "plus") || !strcmp(op, "minus") ||
+	if (!strcmp(op, "plus") && l == KUKU_TEXT) {
+		ok     = r == KUKU_TEXT;
+		result = KUKU_TEXT;
+	} else if (!strcmp(op, "plus") || !strcmp(op, "minus") ||
 	    !strcmp(op, "times") || !strcmp(op, "divided_by")) {
 		ok     = l == r && (l == KUKU_INT || l == KUKU_FLOAT);
 		result = l;
@@ -454,7 +495,13 @@ int sema_check(AstNode *program) {
 			check_unique(&s, n->line, n->struct_def.field_names,
 			             n->struct_def.field_count);
 		} else if (n->type == NODE_TASK_DEF) {
-			if (find_def(&s, NODE_TASK_DEF, n->task_def.name) != n)
+			if (builtin_named(n->task_def.name))
+				error(&s, n->line,
+				      "'%s' is a built-in task and cannot be "
+				      "redefined",
+				      n->task_def.name);
+			else if (find_def(&s, NODE_TASK_DEF,
+			                  n->task_def.name) != n)
 				error(&s, n->line, "task '%s' defined twice",
 				      n->task_def.name);
 			check_task(&s, n);

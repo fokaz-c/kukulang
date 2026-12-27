@@ -9,10 +9,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* deeper input could overflow the stack, here or in a later pass */
+#define MAX_NESTING 10000
+
 /* forward declarations */
 static void       advance(Parser *p);
 static void       expect(Parser *p, Token_t type);
 static AstNode   *parse_statement(Parser *p);
+static int        precedence(Token_t t);
 static AstNode   *parse_expr(Parser *p);
 static AstNode   *parse_binary(Parser *p, int min_prec);
 static AstNode   *parse_primary(Parser *p);
@@ -28,6 +32,9 @@ static AstNode   *parse_argument(Parser *p);
 static AstNode   *parse_give_back(Parser *p);
 static KukuType_t parse_type(Parser *p);
 static AstNode  **parse_body(Parser *p, int *count);
+static void       discard_block(Parser *p, int skipped);
+static void       skip_otherwise(Parser *p);
+static void       parse_if_tail(Parser *p, AstNode *node);
 
 static const char *op_str(Token_t t) {
 	switch (t) {
@@ -128,9 +135,30 @@ static const char *token_spelling(Token_t t) {
 	}
 }
 
-/* report "expected <what>, got <current token>" and exit */
-static _Noreturn void syntax_error(Parser *p, const char *what) {
+/*
+ * After a syntax error the parser panics: it reports and consumes nothing,
+ * and hands back placeholder nodes until synchronize() finds a safe place to
+ * resume. The AST is thrown away, so placeholders only have to be freeable.
+ */
+
+/* count an error at the current line; 0 if it must not be printed */
+static int new_error(Parser *p) {
+	if (p->panic)
+		return 0;
+	p->errors++;
+	return 1;
+}
+
+/* report "expected <what>, got <current token>" and panic */
+static void syntax_error(Parser *p, const char *what) {
 	const Token *t = &p->current;
+	/* every open block would otherwise complain about the end of file */
+	int report = !(t->type == TOK_EOF && p->eof_reported) && new_error(p);
+	p->panic   = 1;
+	if (!report)
+		return;
+	if (t->type == TOK_EOF)
+		p->eof_reported = 1;
 	fprintf(stderr, "line %lu: expected %s, got ", t->line, what);
 	switch (t->type) {
 	case TOK_EOF:
@@ -157,7 +185,16 @@ static _Noreturn void syntax_error(Parser *p, const char *what) {
 			fprintf(stderr, "an unterminated text literal\n");
 		else if (t->val[0] == '\'')
 			fprintf(stderr, "a malformed char literal\n");
-		else if (isprint((unsigned char)t->val[0]))
+		else if (t->val[0] == '\\' && t->val[1] != '\0') {
+			if (isprint((unsigned char)t->val[1]))
+				fprintf(stderr, "unknown escape '%s'\n",
+				        t->val);
+			else
+				fprintf(stderr,
+				        "unknown escape: '\\' before byte "
+				        "0x%02x\n",
+				        (unsigned char)t->val[1]);
+		} else if (isprint((unsigned char)t->val[0]))
 			fprintf(stderr, "unrecognized character '%c'\n",
 			        t->val[0]);
 		else
@@ -168,11 +205,10 @@ static _Noreturn void syntax_error(Parser *p, const char *what) {
 		fprintf(stderr, "'%s'\n", token_spelling(t->type));
 		break;
 	}
-	exit(1);
 }
 
 Parser parser_init(const char *src) {
-	Parser p;
+	Parser p  = {0};
 	p.lex     = lexer_init(src);
 	p.current = lexer_next(&p.lex);
 	p.peek    = lexer_next(&p.lex);
@@ -185,24 +221,33 @@ void parser_free(Parser *p) {
 }
 
 static void advance(Parser *p) {
+	/* it swallowed the rest of the file, so running out is expected */
+	if (p->current.type == TOK_UNKNOWN && p->current.val[0] == '"')
+		p->eof_reported = 1;
+	p->prev_type = p->current.type;
+	p->prev_line = p->current.line;
 	token_free(&p->current);
 	p->current = p->peek;
 	p->peek    = lexer_next(&p->lex);
 }
 
 static void expect(Parser *p, Token_t type) {
+	if (p->panic)
+		return;
 	if (p->current.type != type) {
 		char what[32];
 		snprintf(what, sizeof(what), "'%s'", token_spelling(type));
 		syntax_error(p, what);
+		return;
 	}
 	advance(p);
 }
 
 /* consume an identifier and return a copy of it; anything else is an error */
 static char *expect_name(Parser *p) {
-	if (p->current.type != TOK_IDENT) {
+	if (p->panic || p->current.type != TOK_IDENT) {
 		syntax_error(p, "a name");
+		return strdup("");
 	}
 	char *name = strdup(p->current.val);
 	advance(p);
@@ -234,6 +279,120 @@ static int precedence(Token_t t) {
 	}
 }
 
+static int starts_statement(Token_t t) {
+	switch (t) {
+	case TOK_SET:
+	case TOK_PRINT:
+	case TOK_INPUT:
+	case TOK_IF:
+	case TOK_AS_LONG_AS:
+	case TOK_DEFINE:
+	case TOK_RUN:
+	case TOK_GIVE_BACK:
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+/* no statement starts with these, so such a line belongs to the one before */
+static int continues_line(Token_t t) {
+	switch (t) {
+	case TOK_COMMA:
+	case TOK_RPAREN:
+	case TOK_APOSTROPHE_S:
+	case TOK_AS:
+	case TOK_TO:
+	case TOK_WITH:
+	case TOK_THEN:
+	case TOK_REPEAT:
+	case TOK_RETURNING:
+		return 1;
+	default:
+		return precedence(t) != 0;
+	}
+}
+
+/* an end or otherwise that really closes a block, not one used as a name */
+static int closes_block(const Parser *p) {
+	Token_t next      = p->peek.type;
+	int     same_line = p->peek.line == p->current.line;
+	if (p->current.type == TOK_END) /* the last thing on its line */
+		return next == TOK_EOF || next == TOK_END || !same_line;
+	return p->current.type == TOK_OTHERWISE && p->then_depth > 0 &&
+	       next != TOK_TO && next != TOK_AS && next != TOK_LPAREN;
+}
+
+/* what synchronize() skipped over */
+enum { SKIPPED_THEN = 1, SKIPPED_REPEAT = 2, SKIPPED_RETURNING = 4 };
+
+static int skip_token(Parser *p) {
+	Token_t t = p->current.type;
+	advance(p);
+	return t == TOK_THEN      ? SKIPPED_THEN
+	     : t == TOK_REPEAT    ? SKIPPED_REPEAT
+	     : t == TOK_RETURNING ? SKIPPED_RETURNING
+	                          : 0;
+}
+
+/*
+ * Skip the rest of a bad line and stop panicking. In the header of a block,
+ * also stop where its body can start, so the block still gets its end.
+ */
+static int synchronize(Parser *p, int header) {
+	int      skipped = 0;
+	uint64_t line    = p->prev_line;
+
+	/* a later line that starts a statement or closes a block is kept */
+	if (!starts_statement(p->current.type) && p->current.type != TOK_END &&
+	    p->current.type != TOK_OTHERWISE)
+		line = p->current.line;
+
+	while (p->current.type != TOK_EOF && p->current.line == line) {
+		if ((header || p->block_depth > 0) && closes_block(p))
+			break;
+		if (header && (p->current.type == TOK_THEN ||
+		               p->current.type == TOK_REPEAT ||
+		               (p->current.type != TOK_RUN &&
+		                starts_statement(p->current.type))))
+			break;
+		skipped |= skip_token(p);
+	}
+
+	if (header) {
+		if (p->current.type == TOK_THEN ||
+		    p->current.type == TOK_REPEAT)
+			advance(p);
+	} else {
+		while (continues_line(p->current.type) &&
+		       p->current.line != p->prev_line) {
+			line = p->current.line;
+			while (p->current.type != TOK_EOF &&
+			       p->current.line == line)
+				skipped |= skip_token(p);
+		}
+	}
+
+	p->panic = 0;
+	return skipped;
+}
+
+/* limits recursion; on failure the rest of the input is dropped */
+static int enter(Parser *p) {
+	if (p->depth < MAX_NESTING) {
+		p->depth++;
+		return 1;
+	}
+	if (new_error(p))
+		fprintf(stderr, "line %lu: nesting is too deep\n",
+		        p->current.line);
+	p->panic        = 1;
+	p->eof_reported = 1;
+	while (p->current.type != TOK_EOF)
+		advance(p);
+	return 0;
+}
+
 static AstNode *ast_new(NodeType_t type, int line) {
 	AstNode *n = calloc(1, sizeof(AstNode));
 	n->type    = type;
@@ -254,6 +413,14 @@ static void free_names(char **names, int count) {
 }
 
 void ast_free(AstNode *n) {
+	/* a long operator chain leans left; do not recurse down it */
+	while (n && n->type == NODE_BIN_OP) {
+		AstNode *left = n->bin_op.left;
+		free(n->bin_op.op);
+		ast_free(n->bin_op.right);
+		free(n);
+		n = left;
+	}
 	if (!n)
 		return;
 
@@ -306,7 +473,8 @@ void ast_free(AstNode *n) {
 		free(n->field.field);
 		ast_free(n->field.value);
 		break;
-	case NODE_BIN_OP:
+	case NODE_BIN_OP: /* freed above */
+		break;
 	case NODE_UNARY_OP:
 		free(n->bin_op.op);
 		ast_free(n->bin_op.left);
@@ -349,7 +517,10 @@ static KukuType_t parse_type(Parser *p) {
 		break;
 	default:
 		syntax_error(p, "a type");
+		return KUKU_INT;
 	}
+	if (p->panic)
+		return t;
 	advance(p);
 	return t;
 }
@@ -358,34 +529,33 @@ static KukuType_t parse_type(Parser *p) {
  * parse_primary — literal, ident, field access, task call, new, not,
  *                 negation, parenthesized expression
  */
-static AstNode *parse_primary(Parser *p) {
+static AstNode *parse_value(Parser *p) {
 	AstNode *left = NULL;
 	int      line = (int)p->current.line;
+
+	if (p->panic)
+		return ast_new(NODE_INT_LIT, line);
 
 	switch (p->current.type) {
 	case TOK_INT_LIT: {
 		left          = ast_new(NODE_INT_LIT, line);
 		errno         = 0;
 		left->int_val = strtoll(p->current.val, NULL, 10);
-		if (errno == ERANGE) {
+		if (errno == ERANGE && new_error(p))
 			fprintf(stderr,
 			        "line %lu: integer literal '%s' is out of "
 			        "range\n",
 			        p->current.line, p->current.val);
-			exit(1);
-		}
 		advance(p);
 		break;
 	}
 	case TOK_FLOAT_LIT: {
 		left            = ast_new(NODE_FLOAT_LIT, line);
 		left->float_val = strtod(p->current.val, NULL);
-		if (!isfinite(left->float_val)) {
+		if (!isfinite(left->float_val) && new_error(p))
 			fprintf(stderr,
 			        "line %lu: float literal is out of range\n",
 			        p->current.line);
-			exit(1);
-		}
 		advance(p);
 		break;
 	}
@@ -431,8 +601,10 @@ static AstNode *parse_primary(Parser *p) {
 			return left;
 		}
 		/* `not` would swallow operators that - binds tighter than */
-		if (p->current.type == TOK_NOT)
+		if (p->current.type == TOK_NOT) {
 			syntax_error(p, "a value after '-'");
+			return ast_new(NODE_INT_LIT, line);
+		}
 		AstNode *node      = ast_new(NODE_UNARY_OP, line);
 		node->bin_op.op    = strdup("neg");
 		node->bin_op.left  = NULL;
@@ -468,9 +640,18 @@ static AstNode *parse_primary(Parser *p) {
 	}
 	default:
 		syntax_error(p, "an expression");
+		return ast_new(NODE_INT_LIT, line);
 	}
 
 	return left;
+}
+
+static AstNode *parse_primary(Parser *p) {
+	if (!enter(p))
+		return ast_new(NODE_INT_LIT, (int)p->current.line);
+	AstNode *node = parse_value(p);
+	p->depth--;
+	return node;
 }
 
 /* parse_binary — left-associative operators of at least min_prec */
@@ -478,7 +659,7 @@ static AstNode *parse_binary(Parser *p, int min_prec) {
 	AstNode *left = parse_primary(p);
 	int      prec;
 
-	while ((prec = precedence(p->current.type)) >= min_prec) {
+	while (!p->panic && (prec = precedence(p->current.type)) >= min_prec) {
 		AstNode *node     = ast_new(NODE_BIN_OP, left->line);
 		node->bin_op.op   = strdup(op_str(p->current.type));
 		node->bin_op.left = left;
@@ -550,6 +731,15 @@ static AstNode *parse_input(Parser *p) {
 	return node;
 }
 
+/* drop a misplaced otherwise, and the condition of an `otherwise if` */
+static void skip_otherwise(Parser *p) {
+	uint64_t line = p->current.line;
+	advance(p);
+	if (p->current.type == TOK_IF && p->current.line == line)
+		synchronize(p, 0);
+	p->panic = 0;
+}
+
 /*
  * parse_body — parse statements until end/otherwise/eof
  * caller passes a pointer to int to receive the count
@@ -559,14 +749,26 @@ static AstNode **parse_body(Parser *p, int *count) {
 	*count         = 0;
 	AstNode **body = malloc(cap * sizeof(AstNode *));
 
-	while (p->current.type != TOK_END && p->current.type != TOK_OTHERWISE &&
-	       p->current.type != TOK_EOF) {
+	p->block_depth++;
+	while (p->current.type != TOK_END && p->current.type != TOK_EOF) {
+		if (p->current.type == TOK_OTHERWISE) {
+			/* it belongs to an if, unless no if is open */
+			if (p->then_depth > 0)
+				break;
+			syntax_error(p, "'end'");
+			skip_otherwise(p);
+			continue;
+		}
+		AstNode *stmt = parse_statement(p);
+		if (!stmt)
+			continue;
 		if (*count >= cap) {
 			cap *= 2;
 			body = realloc(body, cap * sizeof(AstNode *));
 		}
-		body[(*count)++] = parse_statement(p);
+		body[(*count)++] = stmt;
 	}
+	p->block_depth--;
 	return body;
 }
 
@@ -578,37 +780,64 @@ static AstNode **parse_body(Parser *p, int *count) {
  */
 static AstNode *parse_if(Parser *p) {
 	int line = (int)p->current.line;
+	if (!enter(p))
+		return NULL;
 	advance(p); /* consume if */
 	AstNode *node           = ast_new(NODE_IF, line);
 	node->if_stmt.condition = parse_expr(p);
 	expect(p, TOK_THEN);
+	if (p->panic)
+		synchronize(p, 1);
+	parse_if_tail(p, node);
+	p->depth--;
+	return node;
+}
+
+/* everything after `then` */
+static void parse_if_tail(Parser *p, AstNode *node) {
+	p->then_depth++;
 	node->if_stmt.then_body = parse_body(p, &node->if_stmt.then_count);
+	p->then_depth--;
 	if (p->current.type == TOK_OTHERWISE) {
 		uint64_t otherwise_line = p->current.line;
 		advance(p);
 		if (p->current.type == TOK_IF &&
 		    p->current.line == otherwise_line) {
-			node->if_stmt.else_body  = malloc(sizeof(AstNode *));
-			node->if_stmt.else_count = 1;
+			node->if_stmt.else_body    = malloc(sizeof(AstNode *));
+			node->if_stmt.else_count   = 1;
 			node->if_stmt.else_body[0] = parse_if(p);
-			return node;
+			return;
+		}
+		/* a name here is most likely an `otherwise if` gone wrong */
+		if (p->current.type == TOK_IDENT &&
+		    p->current.line == otherwise_line) {
+			syntax_error(p, "a statement");
+			synchronize(p, 1);
+			if (p->prev_type == TOK_THEN) { /* shares our end */
+				discard_block(p, SKIPPED_THEN);
+				return;
+			}
 		}
 		node->if_stmt.else_body =
 		        parse_body(p, &node->if_stmt.else_count);
 	}
 	expect(p, TOK_END);
-	return node;
 }
 
 /* parse_loop — as_long_as expr repeat body end */
 static AstNode *parse_loop(Parser *p) {
 	int line = (int)p->current.line;
+	if (!enter(p))
+		return NULL;
 	advance(p); /* consume as_long_as */
 	AstNode *node        = ast_new(NODE_LOOP, line);
 	node->loop.condition = parse_expr(p);
 	expect(p, TOK_REPEAT);
+	if (p->panic)
+		synchronize(p, 1);
 	node->loop.body = parse_body(p, &node->loop.body_count);
 	expect(p, TOK_END);
+	p->depth--;
 	return node;
 }
 
@@ -646,13 +875,27 @@ static AstNode *parse_define(Parser *p) {
 			expect(p, TOK_LPAREN);
 			node->struct_def.field_types[i] = parse_type(p);
 			expect(p, TOK_RPAREN);
-		} while (p->current.type == TOK_COMMA && (advance(p), 1));
+		} while (!p->panic && p->current.type == TOK_COMMA &&
+		         (advance(p), 1));
 
+		/* a task written without "Task" still has a body and end */
+		if (!p->panic && p->current.type == TOK_RETURNING &&
+		    p->current.line == p->prev_line)
+			syntax_error(p, "a statement");
+		if (p->panic && (synchronize(p, 0) & SKIPPED_RETURNING))
+			discard_block(p, SKIPPED_RETURNING);
 		return node;
 	}
 
 	/* task definition */
 	expect(p, TOK_TASK);
+	if (p->panic) {
+		if (synchronize(p, 0) & SKIPPED_RETURNING)
+			discard_block(p, SKIPPED_RETURNING);
+		return NULL;
+	}
+	if (!enter(p))
+		return NULL;
 	AstNode *node       = ast_new(NODE_TASK_DEF, line);
 	node->task_def.name = expect_name(p);
 
@@ -661,7 +904,7 @@ static AstNode *parse_define(Parser *p) {
 	node->task_def.param_names = malloc(cap * sizeof(char *));
 	node->task_def.param_types = malloc(cap * sizeof(KukuType_t));
 
-	if (p->current.type == TOK_WITH) {
+	if (!p->panic && p->current.type == TOK_WITH) {
 		advance(p); /* consume with */
 		do {
 			if (node->task_def.param_count >= cap) {
@@ -678,31 +921,38 @@ static AstNode *parse_define(Parser *p) {
 			expect(p, TOK_LPAREN);
 			node->task_def.param_types[i] = parse_type(p);
 			expect(p, TOK_RPAREN);
-		} while (p->current.type == TOK_COMMA && (advance(p), 1));
+		} while (!p->panic && p->current.type == TOK_COMMA &&
+		         (advance(p), 1));
 	}
 
 	expect(p, TOK_RETURNING);
-	if (p->current.type == TOK_NOTHING) {
+	if (!p->panic && p->current.type == TOK_NOTHING) {
 		node->task_def.return_type = KUKU_NOTHING;
 		advance(p);
 	} else {
 		node->task_def.return_type = parse_type(p);
 	}
 
+	if (p->panic)
+		synchronize(p, 1);
 	node->task_def.body = parse_body(p, &node->task_def.body_count);
 	expect(p, TOK_END);
+	p->depth--;
 	return node;
 }
 
 /* one value; `not` applies to one value too */
 static AstNode *parse_argument(Parser *p) {
-	if (p->current.type != TOK_NOT)
+	if (p->panic || p->current.type != TOK_NOT)
 		return parse_primary(p);
 
 	AstNode *node   = ast_new(NODE_UNARY_OP, (int)p->current.line);
 	node->bin_op.op = strdup("not");
 	advance(p);
-	node->bin_op.right = parse_argument(p);
+	if (enter(p)) {
+		node->bin_op.right = parse_argument(p);
+		p->depth--;
+	}
 	return node;
 }
 
@@ -716,7 +966,7 @@ static AstNode *parse_task_call(Parser *p) {
 	node->task_call.arg_count = 0;
 	node->task_call.args      = malloc(cap * sizeof(AstNode *));
 
-	if (p->current.type == TOK_WITH) {
+	if (!p->panic && p->current.type == TOK_WITH) {
 		advance(p); /* consume with */
 		do {
 			if (node->task_call.arg_count >= cap) {
@@ -727,15 +977,17 @@ static AstNode *parse_task_call(Parser *p) {
 			}
 			node->task_call.args[node->task_call.arg_count++] =
 			        parse_argument(p);
-		} while (p->current.type == TOK_COMMA && (advance(p), 1));
+		} while (!p->panic && p->current.type == TOK_COMMA &&
+		         (advance(p), 1));
 
 		/* reject rather than guess what the operator applies to */
-		if (precedence(p->current.type)) {
-			fprintf(stderr,
-			        "line %lu: put parentheses around the argument "
-			        "or around the call\n",
-			        p->current.line);
-			exit(1);
+		if (!p->panic && precedence(p->current.type)) {
+			if (new_error(p))
+				fprintf(stderr,
+				        "line %lu: put parentheses around the "
+				        "argument or around the call\n",
+				        p->current.line);
+			p->panic = 1;
 		}
 	}
 	return node;
@@ -752,7 +1004,8 @@ static AstNode *parse_give_back(Parser *p) {
 	return node;
 }
 
-static AstNode *parse_statement(Parser *p) {
+/* NULL if there is no statement to keep */
+static AstNode *parse_keyword(Parser *p) {
 	switch (p->current.type) {
 	case TOK_SET:
 		return parse_var_decl(p);
@@ -773,7 +1026,48 @@ static AstNode *parse_statement(Parser *p) {
 		return parse_give_back(p);
 	default:
 		syntax_error(p, "a statement");
+		if (p->current.type == TOK_OTHERWISE)
+			skip_otherwise(p);
+		else
+			advance(p);
+		p->panic = 1;
+		return NULL;
 	}
+}
+
+/*
+ * parse the body of a block whose header was unusable, and throw it away;
+ * skipped says what kind of header it was
+ */
+static void discard_block(Parser *p, int skipped) {
+	if (!enter(p))
+		return;
+	AstNode *node;
+	if (skipped & SKIPPED_THEN) {
+		node = ast_new(NODE_IF, 0);
+		parse_if_tail(p, node);
+	} else {
+		node            = ast_new(NODE_LOOP, 0);
+		node->loop.body = parse_body(p, &node->loop.body_count);
+		expect(p, TOK_END);
+	}
+	ast_free(node);
+	p->depth--;
+}
+
+static AstNode *parse_statement(Parser *p) {
+	/* a misspelled if, loop or task would leave its end behind */
+	int misspelled =
+	        (p->current.type == TOK_IDENT || p->current.type == TOK_TASK) &&
+	        p->current.line != p->prev_line;
+	AstNode *node = parse_keyword(p);
+
+	if (p->panic) {
+		int skipped = synchronize(p, 0);
+		if (misspelled && !node && skipped)
+			discard_block(p, skipped);
+	}
+	return node;
 }
 
 AstNode *parse_program(Parser *p) {
@@ -783,16 +1077,24 @@ AstNode *parse_program(Parser *p) {
 	AstNode **stmts = malloc(cap * sizeof(AstNode *));
 
 	while (p->current.type != TOK_EOF) {
+		AstNode *stmt = parse_statement(p);
+		if (!stmt)
+			continue;
 		if (count >= cap) {
 			cap *= 2;
 			stmts = realloc(stmts, cap * sizeof(AstNode *));
 		}
-		stmts[count++] = parse_statement(p);
+		stmts[count++] = stmt;
 	}
 
 	/* store program body in task_def union — reuse body/body_count fields
 	 */
 	node->task_def.body       = stmts;
 	node->task_def.body_count = count;
+
+	if (p->errors) {
+		ast_free(node);
+		return NULL;
+	}
 	return node;
 }

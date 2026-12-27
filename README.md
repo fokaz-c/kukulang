@@ -14,6 +14,11 @@ print with name
 - A C11 compiler, such as `gcc` or `clang`
 - `cmake` 3.25+
 - `ninja`
+- A POSIX system; only Linux has been tested
+- AddressSanitizer, for debug builds (usually comes with the compiler)
+
+`kukuc` uses no third-party libraries. The docs have the
+[full dependency list](docs/getting-started/dependencies.rst).
 
 ## Build
 

@@ -29,7 +29,11 @@ Arithmetic Operators
      - Remainder of a division (``int`` only)
      - ``set rest to total modulo 2 as int``
 
-Both sides of an arithmetic operator must have the same type, either ``int`` or ``float``. ``modulo`` accepts only ``int``. Integer arithmetic wraps around on overflow.
+``plus`` also joins two ``text`` values into a new one. To join text with another type, convert it with ``to_text``::
+
+    set line to "score: " plus run to_text with score as text
+
+Otherwise, both sides of an arithmetic operator must have the same type, either ``int`` or ``float``. ``modulo`` accepts only ``int``. Integer arithmetic wraps around on overflow.
 
 Dividing an ``int`` by zero stops the program with ``kuku runtime error: division by zero`` and exit status 1. ``modulo`` by zero does the same with ``kuku runtime error: modulo by zero``.
 

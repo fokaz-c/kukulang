@@ -4,7 +4,7 @@ How the Compiler Works
 .. graphviz::
 
    digraph pipeline {
-       rankdir=LR;
+       rankdir=TB;
        node [shape=box, fontname="sans-serif", fontsize=10];
        edge [fontname="sans-serif", fontsize=9];
 
@@ -17,6 +17,9 @@ How the Compiler Works
        cc [label="C compiler"];
        rt [label="runtime.c"];
        exe [label="executable"];
+
+       { rank=same; src; lexer; parser; sema; }
+       { rank=same; cg; c; cc; exe; }
 
        src -> lexer;
        lexer -> parser [label="tokens"];
@@ -35,6 +38,7 @@ Lexer
 
 - A line ends at LF, CRLF or a lone CR. Token line numbers matter: the parser uses them for ``give_back`` and ``otherwise if``.
 - ``'s'`` is a char literal. ``'s`` on its own is the possessive.
+- Escapes are resolved here, so a literal token holds the bytes it stands for. ``text_literal()`` in the backend quotes them again for C.
 - Bad input becomes ``TOK_UNKNOWN``, and the parser reports it.
 - ``token.val`` is heap allocated. Free it with ``token_free()``.
 
@@ -64,7 +68,22 @@ A hand-written recursive descent parser holding two tokens, ``current`` and ``pe
 Expressions use precedence climbing. ``precedence()`` ranks the binary operators, and ``parse_binary()`` loops while the next one binds tightly enough, which makes them left associative.
 
 - A task argument is a single value. An operator right after the arguments is an error.
-- A syntax error prints a message and calls ``exit(1)``. There is no recovery.
+- ``parse_program()`` reports every syntax error, then returns ``NULL``. ``main`` stops there, so sema and the backend never see a broken tree.
+- Recursion is limited to ``MAX_NESTING`` levels.
+
+Error recovery
+~~~~~~~~~~~~~~
+
+After an error the parser sets ``panic``. While it is set nothing more is reported or consumed, and missing pieces become placeholder nodes. ``synchronize()`` then skips the rest of the line and clears it.
+
+One mistake should give one message:
+
+- A broken ``if``, ``as_long_as`` or ``define Task`` header still parses the body and takes its ``end``.
+- A misspelled keyword on a line with ``then``, ``repeat`` or ``returning`` is treated as a block opener too.
+- Lines that cannot start a statement (``plus ...``, ``as int``) are skipped with the bad line.
+- The end of the file is reported once, however many blocks are open.
+
+These are guesses about what was meant, so a later message can still be a result of an earlier mistake.
 
 The AST
 -------
@@ -109,6 +128,7 @@ Semantic analysis
 - Variables live in a stack. A block records the depth and pops back to it at ``end``.
 - ``find_def()`` searches the top level for tasks and structs, so they can be used before they are defined.
 - A task body starts with an empty stack plus its parameters.
+- A call to a built-in task is checked against ``builtins.c``. Its names are reserved.
 - ``T_ERROR`` marks an expression that already failed, so one mistake gives one message.
 
 The C backend
@@ -132,6 +152,8 @@ Kuku names are prefixed so they cannot collide with C: ``k_`` variables, ``f_`` 
 - ``and`` and ``or`` become an ``if``, so the right side is skipped when it cannot matter.
 - ``otherwise if`` chains are written flat with a ``goto``, to avoid deep nesting.
 - Integer ``+ - *`` wrap. Division and modulo by zero stop the program.
+- ``plus`` on text calls ``kuku_text_concat()``. A built-in task calls its runtime function.
+- Text is reference counted, so a compiled program frees it while it runs. See :doc:`extending`.
 
 Errors and exit codes
 ---------------------

@@ -50,6 +50,19 @@ static void test_valid(void) {
 	    "  otherwise if n is 1 then give_back 2\n"
 	    "  otherwise give_back 3 end\n"
 	    "end\n",
+	    "set x to \"a\" plus \"b\" plus \"c\" as text\n",
+	    "set x to run to_int with 1.5 as int\n",
+	    "set x to run to_int with \"1\" as int\n",
+	    "set x to run to_float with 1 as float\n",
+	    "set x to run to_float with \"1\" as float\n",
+	    "set x to run to_text with 1 as text\n",
+	    "set x to run to_text with 1.5 as text\n",
+	    "set x to run to_text with true as text\n",
+	    "set x to run to_text with 'c' as text\n",
+	    "set x to \"n=\" plus run to_text with 1 as text\n",
+	    "run to_int with \"1\"\n",
+	    /* only task names are reserved */
+	    "set to_int to 1 as int\n",
 	};
 	for (size_t i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) {
 		int n = errors_in(ok[i]);
@@ -64,7 +77,25 @@ static void test_invalid(void) {
 	const char *bad[] = {
 	    "set s to \"hello\" as int\n",
 	    "set x to 1 plus 1.0 as int\n",
-	    "set x to \"a\" plus \"b\" as text\n",
+	    "set x to \"a\" plus 1 as text\n",
+	    "set x to 'a' plus \"b\" as text\n",
+	    "set x to 'a' plus 'b' as char\n",
+	    "set x to \"a\" minus \"b\" as text\n",
+	    "set x to \"a\" times \"b\" as text\n",
+	    "set x to run to_int with 1 as int\n",
+	    "set x to run to_int with true as int\n",
+	    "set x to run to_float with 1.0 as float\n",
+	    "set x to run to_float with 'a' as float\n",
+	    "set x to run to_text with \"a\" as text\n",
+	    USER "set x to run to_text with u as text\n",
+	    "set x to run to_text as text\n",
+	    "set x to run to_text with 1, 2 as text\n",
+	    "set x to run to_text with nope as text\n",
+	    "set x to run to_text with 1 as int\n",
+	    "run to_int with 'a'\n",
+	    "define Task to_int returning nothing end\n",
+	    "define Task to_float returning nothing end\n",
+	    "define Task to_text with a(int) returning text give_back \"\" end\n",
 	    "set b to 1 is \"1\" as bool\n",
 	    "set b to \"a\" is_less_than \"b\" as bool\n",
 	    "set b to not 1 as bool\n",

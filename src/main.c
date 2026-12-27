@@ -1,7 +1,7 @@
+#define _POSIX_C_SOURCE 200809L
 #include "codegen.h"
 #include "parser.h"
 #include "sema.h"
-#define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -277,9 +277,13 @@ int main(int argc, char **argv) {
 	if (!src)
 		return 1;
 
-	/* parse_program exits on most syntax errors */
 	Parser   p   = parser_init(src);
 	AstNode *ast = parse_program(&p);
+	if (!ast) { /* the errors are already printed */
+		parser_free(&p);
+		free(src);
+		return 1;
+	}
 
 	if (dump_ast)
 		print_ast(ast, 0);
