@@ -150,6 +150,7 @@ Kuku names are prefixed so they cannot collide with C: ``k_`` variables, ``f_`` 
 - ``otherwise if`` chains are written flat with a ``goto``, to avoid deep nesting.
 - Integer ``+ - *`` wrap. Division and modulo by zero stop the program.
 - ``plus`` on text calls ``kuku_text_concat()``. A built-in task calls its runtime function.
+- Text is reference counted, so a compiled program frees it while it runs. See :doc:`extending`.
 
 Errors and exit codes
 ---------------------

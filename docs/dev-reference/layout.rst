@@ -20,6 +20,7 @@ Code Layout
    │   ├── test_*.c          unit tests: lexer, parser, sema, runtime
    │   ├── programs/         .kuku programs and their .expected output
    │   ├── run_program.cmake compile, run and compare one program
+   │   ├── bounded.cmake     a long loop in a small address space
    │   └── driver_checks.cmake  command line behaviour
    ├── examples/             sample programs, also used as tests
    ├── docs/                 this site
@@ -67,5 +68,7 @@ Build targets
      - ``runtime/runtime.c``, as a static library used by ``test_runtime``
    * - ``test_lexer``, ``test_parser``, ``test_sema``
      - the test file plus ``lexer.c``, ``parser.c``, ``sema.c`` and ``builtins.c``
+   * - ``memory_*`` tests
+     - the same programs under AddressSanitizer and UBSan, failing on leaks; only where the C compiler has them
    * - ``program_*`` tests
      - run ``kukuc``, compile the output with ``runtime.c``, run it, compare

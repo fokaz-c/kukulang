@@ -1,0 +1,39 @@
+-- allocates gigabytes in total; only fits in a small address space if text
+-- is freed while the program runs. Run by tests/bounded.cmake.
+
+define Holder with s(text)
+
+define Task tag with s(text) returning text
+    give_back s plus "x"
+end
+
+set big to "0123456789" as text
+set i to 0 as int
+as_long_as i is_less_than 10 repeat
+    set big to big plus big as text
+    set i to i plus 1 as int
+end
+
+set h to new Holder as Holder
+set i to 0 as int
+as_long_as i is_less_than 20000 repeat
+    set t to run tag with big as text
+    set h to new Holder as Holder
+    set h's s to t plus "y" as text
+    set h's s to h's s plus "z" as text
+    run tag with big
+    if big plus "a" is "a" then
+        print with "never"
+    end
+    set i to i plus 1 as int
+end
+
+input into n as int
+set last to "" as text
+as_long_as n is_greater_than 0 repeat
+    input into line as text
+    set last to line plus "!" as text
+    set n to n minus 1 as int
+end
+print with last is "never"
+print with "done"

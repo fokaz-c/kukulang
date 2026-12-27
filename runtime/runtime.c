@@ -17,15 +17,38 @@ static void die(const char *msg) {
 }
 
 /*
- * Every new text value is allocated here: room for len bytes and the NUL,
- * which is already in place. Nothing frees it yet.
+ * Every new text value is allocated here: the reference count, set to 1,
+ * then room for len bytes and the NUL, which is already in place. Returns
+ * the bytes; kuku_text_release() frees the block.
  */
 static char *kuku_text_alloc(size_t len) {
-	char *s = len < SIZE_MAX ? malloc(len + 1) : NULL;
-	if (!s)
+	size_t *block = len < SIZE_MAX - sizeof(size_t)
+	                        ? malloc(sizeof(size_t) + len + 1)
+	                        : NULL;
+	if (!block)
 		die("out of memory");
-	s[len] = '\0';
+	*block  = 1;
+	char *s = (char *)(block + 1);
+	s[len]  = '\0';
 	return s;
+}
+
+/* the count in front of s; a static text's is 0 and is never written */
+static size_t *text_refs(const char *s) {
+	return (size_t *)(s - sizeof(size_t));
+}
+
+const char *kuku_text_retain(const char *s) {
+	size_t *refs = text_refs(s);
+	if (*refs)
+		++*refs;
+	return s;
+}
+
+void kuku_text_release(const char *s) {
+	size_t *refs = text_refs(s);
+	if (*refs && --*refs == 0)
+		free(refs);
 }
 
 static char *text_copy(const char *s) {

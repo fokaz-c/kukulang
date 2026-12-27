@@ -2,6 +2,7 @@
 #define KUKU_RUNTIME_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 /*
  * Support functions for the C that kukuc generates.
@@ -24,7 +25,7 @@ void kuku_print_char(unsigned char c);
  *
  * int, float and bool allow surrounding whitespace. bool is "true" or
  * "false". char is exactly one byte. text is the line without its
- * newline; it is heap allocated and lives until the program exits.
+ * newline, a new text owned by the caller.
  */
 long long     kuku_input_int(void);
 double        kuku_input_float(void);
@@ -33,10 +34,29 @@ bool          kuku_input_bool(void);
 unsigned char kuku_input_char(void);
 
 /*
+ * Text is immutable and reference counted. A count of type size_t sits just
+ * before the first character of every text value the generated code holds.
+ *
  * New text, from input, joining or to_text, is heap allocated by one
- * function in runtime.c, kuku_text_alloc(). Nothing is freed yet. Text
- * literals and empty struct fields are static and never come from it.
+ * function in runtime.c, kuku_text_alloc(), with one reference, which the
+ * caller owns. Text literals and empty struct fields are static, declared
+ * with KUKU_LITERAL; their count is 0, so they are never counted or freed.
+ *
+ * Functions that take text only read it; they release nothing.
  */
+#define KUKU_LITERAL(name, str)                                                \
+	static const struct {                                                  \
+		size_t refs;                                                   \
+		char   s[sizeof(str)];                                         \
+	} name = {0, str}
+
+/*
+ * Add or drop a reference. s must come from KUKU_LITERAL or from a function
+ * here that returns new text, never from a plain C string. retain returns s;
+ * the last release frees it.
+ */
+const char *kuku_text_retain(const char *s);
+void        kuku_text_release(const char *s);
 
 /* "plus" on two text values: a new text holding a then b. */
 char *kuku_text_concat(const char *a, const char *b);

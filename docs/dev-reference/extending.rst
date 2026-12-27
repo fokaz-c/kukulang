@@ -63,4 +63,16 @@ To add one:
 Text memory
 ~~~~~~~~~~~
 
-A runtime function that creates text must get it from ``kuku_text_alloc()`` in ``runtime.c``. Nothing is freed yet. Text literals and empty struct fields are static, so whatever frees text later has to tell them apart.
+Text in a compiled program is immutable and reference counted. The count sits just before the first character. A cycle cannot form, because text holds no references.
+
+A runtime function that creates text must get it from ``kuku_text_alloc()`` in ``runtime.c``, which returns it with one reference for the caller. A function that takes text only reads it and releases nothing. Text literals and empty struct fields are static, declared with ``KUKU_LITERAL``, and are never counted or freed. Never pass a plain C string to ``kuku_text_retain()`` or ``kuku_text_release()``.
+
+The generated code follows these rules:
+
+- A text temporary, variable and struct field each own one reference.
+- Storing a temporary moves its reference, and releases what was stored there before.
+- Operators, ``print`` and built-in tasks borrow their operands. The temporary is released right after.
+- A user task takes over its arguments' references. ``give_back`` hands one to the caller.
+- Variables are released where their block ends and before ``give_back``.
+
+A runtime error exits without releasing anything.

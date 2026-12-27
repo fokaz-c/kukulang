@@ -61,7 +61,7 @@ static void read_int(void) { kuku_input_int(); }
 static void read_float(void) { kuku_input_float(); }
 static void read_bool(void) { kuku_input_bool(); }
 static void read_char(void) { kuku_input_char(); }
-static void read_text(void) { free(kuku_input_text()); }
+static void read_text(void) { kuku_text_release(kuku_input_text()); }
 
 /* Run read() in a child and check it exits 1 with msg on stderr. */
 static int dies(void (*read)(void), const char *input, size_t len,
@@ -84,6 +84,14 @@ static int dies(void (*read)(void), const char *input, size_t len,
 
 #define CHECK_DIES(read, input, msg)                                           \
 	CHECK(dies(read, input, sizeof(input) - 1, msg))
+
+/* check new text, then release it */
+#define CHECK_TEXT(call, expected)                                             \
+	do {                                                                   \
+		const char *text_ = call;                                      \
+		CHECK_STR(text_, expected);                                    \
+		kuku_text_release(text_);                                      \
+	} while (0)
 
 static void test_print(void) {
 	CHECK_PRINTS(kuku_print_int(0), "0\n");
@@ -123,7 +131,7 @@ static void test_input(void) {
 	for (int i = 0; i < 3; i++) {
 		char *s = kuku_input_text();
 		CHECK_STR(s, expected[i]);
-		free(s);
+		kuku_text_release(s);
 	}
 }
 
@@ -137,7 +145,7 @@ static void test_long_line(void) {
 	feed(line);
 	char *s = kuku_input_text();
 	CHECK_STR(s, line);
-	free(s);
+	kuku_text_release(s);
 	free(line);
 }
 
@@ -173,10 +181,10 @@ static void test_text_eq(void) {
 }
 
 static void test_concat(void) {
-	CHECK_STR(kuku_text_concat("ab", "cd"), "abcd");
-	CHECK_STR(kuku_text_concat("", "cd"), "cd");
-	CHECK_STR(kuku_text_concat("ab", ""), "ab");
-	CHECK_STR(kuku_text_concat("", ""), "");
+	CHECK_TEXT(kuku_text_concat("ab", "cd"), "abcd");
+	CHECK_TEXT(kuku_text_concat("", "cd"), "cd");
+	CHECK_TEXT(kuku_text_concat("ab", ""), "ab");
+	CHECK_TEXT(kuku_text_concat("", ""), "");
 }
 
 static void test_conversions(void) {
@@ -187,12 +195,29 @@ static void test_conversions(void) {
 	CHECK(kuku_text_to_int("9223372036854775807") == LLONG_MAX);
 	CHECK(kuku_int_to_float(-3) == -3.0);
 	CHECK(kuku_text_to_float(" 2.5 ") == 2.5);
-	CHECK_STR(kuku_int_to_text(LLONG_MIN), "-9223372036854775808");
-	CHECK_STR(kuku_float_to_text(3.0), "3");
-	CHECK_STR(kuku_float_to_text(-0.5), "-0.5");
-	CHECK_STR(kuku_bool_to_text(true), "true");
-	CHECK_STR(kuku_bool_to_text(false), "false");
-	CHECK_STR(kuku_char_to_text('A'), "A");
+	CHECK_TEXT(kuku_int_to_text(LLONG_MIN), "-9223372036854775808");
+	CHECK_TEXT(kuku_float_to_text(3.0), "3");
+	CHECK_TEXT(kuku_float_to_text(-0.5), "-0.5");
+	CHECK_TEXT(kuku_bool_to_text(true), "true");
+	CHECK_TEXT(kuku_bool_to_text(false), "false");
+	CHECK_TEXT(kuku_char_to_text('A'), "A");
+}
+
+static void test_refcount(void) {
+	/* a literal is never counted or freed */
+	KUKU_LITERAL(lit, "static");
+	CHECK(kuku_text_retain(lit.s) == lit.s);
+	kuku_text_release(lit.s);
+	kuku_text_release(lit.s);
+	CHECK_STR(lit.s, "static");
+
+	/* new text lives until its last reference is released */
+	const char *s     = kuku_text_concat(lit.s, "!");
+	const char *alias = kuku_text_retain(s);
+	CHECK(alias == s);
+	kuku_text_release(s);
+	CHECK_STR(alias, "static!");
+	kuku_text_release(alias);
 }
 
 /* these take their value from stdin so dies() can drive them */
@@ -237,6 +262,7 @@ int main(void) {
 	test_concat();
 	test_conversions();
 	test_conversion_errors();
+	test_refcount();
 
 	remove(in_path);
 	remove(out_path);
