@@ -11,8 +11,7 @@ Code Layout
    │   ├── ast.h             node and type definitions
    │   ├── sema.[ch]         type and scope checking
    │   ├── codegen.h         backend interface
-   │   ├── codegen_c.c       AST to C11
-   │   └── util.[ch]         empty
+   │   └── codegen_c.c       AST to C11
    ├── runtime/              linked into every compiled Kuku program
    │   └── runtime.[ch]      print, input, text equality
    ├── tests/

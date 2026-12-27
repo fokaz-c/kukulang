@@ -15,7 +15,6 @@ set(SOURCES
     src/parser.c
     src/sema.c
     src/codegen_c.c
-    src/util.c
 )
 
 # kukuc binary

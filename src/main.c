@@ -1,7 +1,7 @@
+#define _POSIX_C_SOURCE 200809L
 #include "codegen.h"
 #include "parser.h"
 #include "sema.h"
-#define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
